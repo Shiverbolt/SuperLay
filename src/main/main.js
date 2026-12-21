@@ -1,6 +1,7 @@
 'use strict';
 const { app, BrowserWindow, Tray, Menu, Notification, globalShortcut, ipcMain, screen, dialog, shell, net } = require('electron');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 
@@ -25,8 +26,6 @@ if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
 const RENDERER = path.join(__dirname, '..', 'renderer');
 const PRELOAD = path.join(__dirname, '..', 'preload');
-const LAYOUTS = ['pill', 'card', 'minimal'];
-const PANEL_MARGIN = 14; // matches --margin in overlay.css
 
 let settings, themes, helper, pm, detector, components, opti;
 let overlayWin = null, settingsWin = null, tray = null;
@@ -37,8 +36,9 @@ const state = {
   target: null,          // { pid, app, info, game, entry, detection, disabled }
   userVisible: true,     // toggled by hotkey / tray
   demo: false,           // settings "preview on screen"
-  contentSize: { w: 320, h: 80 },
   lastBounds: null,
+  editing: false,        // arrange mode: the overlay takes the mouse so tiles can be dragged
+  session: null,         // { pid, since } play time of the current game
   shown: false,
   lastStats: null,
   helperStatus: { state: 'starting' },
@@ -48,9 +48,11 @@ const state = {
 };
 
 // ------------------------------------------------------------------ windows
+// The overlay is one transparent, click-through window covering the game's display; tiles sit anywhere on it.
 function createOverlay() {
+  const b = screen.getPrimaryDisplay().bounds;
   overlayWin = new BrowserWindow({
-    width: 360, height: 120,
+    x: b.x, y: b.y, width: b.width, height: b.height,
     transparent: true, frame: false, resizable: false, movable: false, focusable: false,
     skipTaskbar: true, alwaysOnTop: true, hasShadow: false, show: false,
     backgroundColor: '#00000000',
@@ -64,18 +66,32 @@ function createOverlay() {
   overlayWin.on('closed', () => { overlayWin = null; });
 }
 
+const GLASS = process.platform === 'win32' && Number(os.release().split('.')[2] || 0) >= 22621;
+
 function openSettings() {
   if (settingsWin) { settingsWin.show(); settingsWin.focus(); return; }
   settingsWin = new BrowserWindow({
-    width: 1120, height: 760, minWidth: 900, minHeight: 600,
+    width: 1120, height: 760, minWidth: 760, minHeight: 560,
     title: 'SuperLay', icon: makeIcon(64), show: false,
-    backgroundColor: '#111116',
+    // Windows 11 22H2+: acrylic glass behind the page (it paints its own tint over it). Older: solid.
+    ...(GLASS ? { backgroundMaterial: 'acrylic', backgroundColor: '#00000000' } : { backgroundColor: '#111116' }),
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#00000000', symbolColor: '#c9c9d4', height: 40 },
     webPreferences: { preload: path.join(PRELOAD, 'settings.js'), contextIsolation: true, sandbox: true },
   });
   settingsWin.loadFile(path.join(RENDERER, 'settings.html'));
   settingsWin.once('ready-to-show', () => settingsWin.show());
+  // Big windows (maximized on a 1440p/4K screen) scale the whole page up instead of leaving it small in a corner.
+  const fitZoom = () => {
+    if (!settingsWin || settingsWin.isDestroyed()) return;
+    const { width, height } = settingsWin.getContentBounds();
+    const z = Math.round(Math.max(1, Math.min(1.45, width / 1240, height / 800)) * 20) / 20;
+    if (Math.abs(settingsWin.webContents.getZoomFactor() - z) < 0.01) return;
+    settingsWin.webContents.setZoomFactor(z);
+    try { settingsWin.setTitleBarOverlay({ height: Math.round(40 * z) }); } catch {}
+  };
+  settingsWin.on('resize', fitZoom);
+  settingsWin.webContents.on('did-finish-load', fitZoom);
   settingsWin.on('closed', () => { settingsWin = null; state.demo = false; });
 }
 
@@ -101,6 +117,11 @@ function gameTheme(key) {
   return themes.get(key)?.theme || superlayTheme();
 }
 
+const Panels = require('../renderer/panels');
+const fnOn = (id) => Panels.isOn(Panels.normalize(settings.get().overlay.panels), id);
+// Demo data: the settings "preview on screen" switch, or arranging tiles with no game running.
+const overlayDemo = () => state.demo || (state.editing && !state.target);
+
 function pushConfig() {
   if (!overlayWin) return;
   const S = settings.get();
@@ -108,8 +129,8 @@ function pushConfig() {
     overlay: S.overlay, metrics: S.metrics, stats: S.stats, theme: S.theme, framegen: S.framegen, limiter: S.limiter, media: S.media,
     palette: currentTheme(),
     cover: state.target?.entry?.thumb || null,
-    gameName: state.demo ? 'Preview' : (state.target?.entry?.name || state.target?.game?.name || ''),
-    demo: state.demo,
+    gameName: overlayDemo() ? 'Preview' : (state.target?.entry?.name || state.target?.game?.name || ''),
+    demo: overlayDemo(),
   });
 }
 
@@ -228,11 +249,12 @@ function computeFrame() {
   refreshRtssCap();
 
   const inGame = !!t && !t.disabled && (!!fps || pm.status.state !== 'running');
-  const visible = state.demo || (state.userVisible && (S.general.showOnlyInGames ? inGame : true));
+  const visible = state.demo || state.editing || (state.userVisible && (S.general.showOnlyInGames ? inGame : true));
   setOverlayShown(visible);
+  if (t && inGame && state.session?.pid !== t.pid) state.session = { pid: t.pid, since: Date.now() };
   if (!overlayWin || !visible) return;
   placeOverlay();
-  if (state.demo) return; // the overlay generates its own demo frames; real ones would interleave and flicker
+  if (overlayDemo()) return; // the overlay generates its own demo frames; real ones would interleave and flicker
 
   const det = t?.detection;
   const cap = state.rtss.running && state.rtss.cap?.limit > 0 ? state.rtss.cap : null;
@@ -244,6 +266,7 @@ function computeFrame() {
     cpu: tick.cpu,
     ram: tick.ramTotal ? { used: tick.ramUsed, total: tick.ramTotal } : null,
     gameGpu: tick.fgGpu || null,
+    session: state.session && t && state.session.pid === t.pid ? { since: state.session.since } : null,
   });
 }
 
@@ -265,31 +288,32 @@ function setOverlayShown(v) {
 
 function placeOverlay(force = false) {
   if (!overlayWin) return;
-  const S = settings.get().overlay;
   const fg = helper.last?.fg;
   let display = screen.getPrimaryDisplay();
   if (state.target && fg && fg.w > 0 && !state.demo) {
     display = screen.getDisplayMatching(screen.screenToDipRect(null, { x: fg.x, y: fg.y, width: fg.w, height: fg.h }));
   }
-  const b = display.bounds;
-  const w = Math.ceil(state.contentSize.w), h = Math.ceil(state.contentSize.h);
-  // The renderer pads the panel by PANEL_MARGIN (room for glow + entrance animation); offsets are
-  // measured from the panel's visible edge, so pull the window back by that padding.
-  const inset = PANEL_MARGIN * S.scale;
-  const [v, hz] = S.position.split('-');
-  const x = Math.round(hz === 'left' ? b.x + S.offsetX - inset : hz === 'right' ? b.x + b.width - w - S.offsetX + inset : b.x + (b.width - w) / 2);
-  const y = Math.round(v === 'top' ? b.y + S.offsetY - inset : b.y + b.height - h - S.offsetY + inset);
-  const nb = { x, y, width: w, height: h };
+  const nb = { ...display.bounds };
   const lb = state.lastBounds;
-  if (force || !lb || lb.x !== x || lb.y !== y || lb.width !== w || lb.height !== h) {
+  if (force || !lb || lb.x !== nb.x || lb.y !== nb.y || lb.width !== nb.width || lb.height !== nb.height) {
     overlayWin.setBounds(nb);
     state.lastBounds = nb;
   }
 }
 
+// The graph gets new frame times every 100 ms, independent of the (slower) number refresh.
+function pushGraphFrames() {
+  const t = state.target;
+  if (!overlayWin || !state.shown || !t || overlayDemo() || !fnOn('graph')) return;
+  const g = pm.graphFrames(t.pid);
+  if (g && g.frames.length) overlayWin.webContents.send('overlay:frames', g);
+}
+
 function startLoop() {
   clearInterval(loopTimer);
   loopTimer = setInterval(computeFrame, Math.max(100, settings.get().overlay.updateMs));
+  clearInterval(state.graphTimer);
+  state.graphTimer = setInterval(pushGraphFrames, 100);
   clearInterval(state.houseTimer);
   state.houseTimer = setInterval(() => {
     pm.housekeeping();
@@ -588,7 +612,7 @@ async function mediaAction(kind) {
 
 // "Now playing" chip: refresh every few seconds while the overlay is up and the chip is enabled.
 setInterval(async () => {
-  if (!settings || !settings.get().media.showNowPlaying || !overlayWin || !state.shown) return;
+  if (!settings || !fnOn('music') || !overlayWin || !state.shown) return;
   const res = await media.state();
   if (!res) return;
   lastMedia = res;
@@ -604,10 +628,7 @@ function registerHotkeys() {
     try { if (!globalShortcut.register(acc, fn)) hotkeyFailures.push(name); } catch { hotkeyFailures.push(name); }
   };
   reg(H.toggleOverlay, () => { state.userVisible = !state.userVisible; refreshTray(); }, 'toggleOverlay');
-  reg(H.cycleLayout, () => {
-    const cur = settings.get().overlay.layout;
-    settings.set({ overlay: { layout: LAYOUTS[(LAYOUTS.indexOf(cur) + 1) % LAYOUTS.length] } });
-  }, 'cycleLayout');
+  reg(H.arrangeTiles, () => setEditing(!state.editing), 'arrangeTiles');
   reg(H.openSettings, openSettings, 'openSettings');
   if (settings.get().media.enabled) {
     reg(H.mediaPlayPause, () => mediaAction('playPause'), 'mediaPlayPause');
@@ -616,12 +637,27 @@ function registerHotkeys() {
   }
 }
 
+// Arrange mode: the overlay takes keyboard + mouse so tiles can be dragged; Done/Esc hands them back to the game.
+function setEditing(on) {
+  if (!overlayWin || on === state.editing) return;
+  state.editing = on;
+  pushConfig();
+  computeFrame();
+  overlayWin.webContents.send('overlay:edit', on);
+  overlayWin.setIgnoreMouseEvents(!on);
+  overlayWin.setFocusable(on);
+  if (on) { overlayWin.showInactive(); overlayWin.focus(); } else overlayWin.blur();
+  sendSettings('tiles:editing', on);
+  refreshTray();
+}
+
 function refreshTray() {
   if (!tray) return;
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'SuperLay', enabled: false },
     { type: 'separator' },
     { label: 'Show overlay', type: 'checkbox', checked: state.userVisible, click: (i) => { state.userVisible = i.checked; } },
+    { label: 'Arrange overlay', click: () => setEditing(true) },
     { label: 'Settings…', click: openSettings },
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() },
@@ -654,17 +690,18 @@ function diagnostics() {
 }
 
 function setupIpc() {
-  ipcMain.on('overlay:size', (_e, s) => {
-    if (!s || !(s.w > 0) || !(s.h > 0)) return;
-    state.contentSize = { w: Math.min(1600, s.w), h: Math.min(1200, s.h) };
-    if (state.shown) placeOverlay();
+  ipcMain.on('overlay:endEdit', (_e, panels) => {
+    if (Array.isArray(panels)) settings.set({ overlay: { panels: Panels.normalize(panels) } });
+    setEditing(false);
   });
+  ipcMain.handle('tiles:edit', (_e, on) => { setEditing(!!on); return state.editing; });
 
   ipcMain.handle('settings:get', () => ({
     settings: settings.get(),
     defaults: DEFAULTS,
     presets: Object.fromEntries(Object.keys(PRESETS).map((k) => [k, presetTheme(k)])),
     version: app.getVersion(),
+    glass: GLASS,
   }));
   ipcMain.handle('settings:set', (_e, patch) => settings.set(patch));
   ipcMain.handle('settings:reset', (_e, section) => settings.reset(section));
@@ -724,40 +761,47 @@ async function captureShots(dir) {
   await new Promise((r) => wc.once('did-finish-load', r));
   await wait(3000);
   const shot = async (name) => fs.writeFileSync(path.join(dir, `${name}.png`), (await wc.capturePage()).toPNG());
-  const original = settings.get().overlay.layout;
+  const original = structuredClone(settings.get().overlay);
+  // Shots use the expanded sidebar whatever you prefer; it's put back at the end.
+  const navWas = !!settings.get().ui?.navCollapsed;
+  if (navWas) { await wc.executeJavaScript(`document.querySelector('#navCollapse').click()`); await wait(600); }
+  // The README shows the Games page: only games with real cover art, not whatever odd exes ran on this PC.
+  await wc.executeJavaScript(`(() => { const strip = () => document.querySelectorAll('#games .game').forEach((g) => { if (/App icon|no art/i.test(g.textContent)) g.remove(); }); new MutationObserver(strip).observe(document.getElementById('games'), { childList: true, subtree: true }); strip(); return 1; })()`);
   // Diagnostics is left out on purpose: it shows local paths and running processes.
   for (const page of ['home', 'overlay', 'metrics', 'themes', 'framegen', 'limiter', 'optiscaler', 'components', 'games']) {
     await wc.executeJavaScript(`document.querySelector('#nav [data-page="${page}"]').click()`);
-    await wait(page === 'components' || page === 'optiscaler' ? 9000 : 1500); // these check GitHub/winget for updates
+    await wait(page === 'components' || page === 'optiscaler' ? 9000 : 2000); // these check GitHub/winget for updates
     await shot(page);
   }
-  await wc.executeJavaScript(`document.querySelector('#nav [data-page="home"]').click()`);
-  for (const layout of ['card', 'minimal']) {
-    settings.set({ overlay: { layout } });
-    await wait(2500);
-    await shot(`home-${layout}`);
-  }
-  settings.set({ overlay: { layout: original } });
+  await wc.executeJavaScript(`document.querySelector('#nav [data-page="overlay"]').click(); document.querySelector('#navCollapse').click()`);
+  await wait(2000);
+  await shot('overlay-collapsed');
+  await wc.executeJavaScript(`document.querySelector('#navCollapse').click()`);
+  if (navWas) { await wait(600); await wc.executeJavaScript(`document.querySelector('#navCollapse').click()`); }
 
-  // The real overlay window, in demo mode, for each layout at top-center (the position that once clipped).
-  const originalPos = settings.get().overlay.position;
+  // The real overlay window in demo mode: the connected bar, separate tiles, then a mix placed around the screen.
+  const crop = async (name, rect) => fs.writeFileSync(path.join(dir, `${name}.png`), (await overlayWin.webContents.capturePage(rect)).toPNG());
   state.demo = true;
-  for (const layout of ['pill', 'card', 'minimal']) {
-    settings.set({ overlay: { layout, position: 'top-center' } });
-    await wait(3000);
-    fs.writeFileSync(path.join(dir, `overlay-${layout}.png`), (await overlayWin.webContents.capturePage()).toPNG());
-  }
-  // Music toast + now-playing chip, with a sample track (no real player is touched).
-  const originalMedia = settings.get().media;
-  settings.set({ overlay: { layout: 'pill', position: 'top-center' }, media: { showNowPlaying: true } });
-  await wait(1500);
-  const sample = { ok: true, active: true, app: 'Spotify', title: 'Midnight City', artist: 'M83', playing: true };
-  overlayWin.webContents.send('overlay:media', { ...sample, toast: 'next' });
-  await wait(900);
-  fs.writeFileSync(path.join(dir, 'overlay-music.png'), (await overlayWin.webContents.capturePage()).toPNG());
-  settings.set({ media: originalMedia });
+  const bar = Panels.DEFAULT_PANELS();
+  settings.set({ overlay: { panels: bar, position: 'top-left', flow: 'row' } });
+  await wait(3500);
+  await crop('overlay-bar', { x: 0, y: 0, width: 1280, height: 90 });
+  settings.set({ overlay: { panels: Panels.separate(bar) } });
+  await wait(3500);
+  await crop('overlay-separate', { x: 0, y: 0, width: 1800, height: 90 });
+  const at = (ax, ay, x, y) => ({ ax, ay, x, y });
+  settings.set({ overlay: { panels: [
+    { id: 'a', fns: ['fps', 'graph', 'frametime', 'low1'], dir: 'row', pos: at('l', 't', 12, 12) },
+    { id: 'b', fns: ['clock'], dir: 'row', pos: at('c', 't', 0, 12) },
+    { id: 'c', fns: ['gpuLoad', 'gpuTemp', 'vram', 'cpuLoad', 'ram'], dir: 'column', pos: at('r', 't', 12, 12) },
+    { id: 'd', fns: ['upscaler', 'fgname', 'cap'], dir: 'row', pos: at('l', 't', 12, 84) },
+    { id: 'e', fns: ['game'], dir: 'row', pos: at('l', 'b', 12, 12) },
+    { id: 'f', fns: ['music'], dir: 'row', pos: at('r', 'b', 12, 12) },
+  ] } });
+  await wait(3500);
+  await crop('overlay-mixed', undefined);
   state.demo = false;
-  settings.set({ overlay: { layout: original, position: originalPos } });
+  settings.set({ overlay: original });
   await wait(300);
   app.quit();
 }
@@ -809,7 +853,7 @@ app.whenReady().then(() => {
   settings.onChange((data, patch) => {
     if (patch.overlay?.updateMs) startLoop();
     if (patch.hotkeys || patch.media) registerHotkeys();
-    if (patch.media?.showNowPlaying && overlayWin) {
+    if (patch.overlay?.panels && fnOn('music') && overlayWin) {
       media.state().then((res) => { if (res) overlayWin?.webContents.send('overlay:media', res); });
     }
     if (patch.presentmon) startPresentMon();

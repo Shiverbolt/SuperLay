@@ -7,53 +7,80 @@
   <link rel="stylesheet" href="overlay.css">
 </head>
 <body>
-  <div id="root" class="layout-pill pos-top-left">
-    <div class="panel" id="panel">
-      <div class="backdrop" aria-hidden="true"><img id="coverA" alt=""><img id="coverB" alt=""></div>
-      <div class="content">
-        <div class="head" data-m="gameName">
-          <span class="bar"></span><span id="gameName" class="game-name"></span><span class="live" id="live"></span>
+  <!-- #screen is the game's display. Panels sit anywhere on it; each holds one or more function cells. -->
+  <div id="screen">
+    <div id="panels"></div>
+
+    <!-- Every function lives here until a panel takes it -->
+    <div id="pool" hidden>
+      <div class="cell" data-fn="fps">
+        <div class="fps-main">
+          <span class="num" id="fps">–</span><span class="unit">FPS</span>
+          <span class="chip fg-chip" id="fgChip" data-m="framegen" hidden>FG <b id="fgMult">2×</b></span>
         </div>
-
-        <div class="fps-block" data-m="fps">
-          <div class="fps-main">
-            <span class="num" id="fps">0</span><span class="unit">FPS</span>
-            <span class="chip fg-chip" id="fgChip" data-m="framegen" hidden>FG <b id="fgMult">2×</b></span>
-          </div>
-          <div class="fps-sub" id="fpsSub" data-m="renderedFps" hidden>
-            <span id="rendered">0</span> rendered<span class="capped" id="fgCapped" hidden></span><span class="src" id="fgSrc"></span>
-          </div>
-        </div>
-
-        <canvas id="graph" data-m="graph"></canvas>
-
-        <div class="stats">
-          <div class="stat" data-m="frametime"><label>FT</label><b id="ft">0</b><i>ms</i></div>
-          <div class="stat" data-m="low1"><label>1% low</label><b id="low1">0</b></div>
-          <div class="stat" data-m="latency"><label>Lat</label><b id="lat">–</b><i>ms</i></div>
-          <div class="stat" data-m="pacing" title="Average change between consecutive frame times. Lower is smoother."><label>Pacing</label><b id="pacing">–</b><i>ms</i></div>
-          <div class="stat meter" data-m="gpuLoad"><label>GPU</label><b id="gpu">0</b><i>%</i><span class="track"><span class="fill" id="gpuBar"></span></span></div>
-          <div class="stat" data-m="gpuTemp"><label>Temp</label><b id="gpuTemp">–</b><i>°C</i></div>
-          <div class="stat" data-m="gpuClock"><label>Clock</label><b id="gpuClock">–</b><i>MHz</i></div>
-          <div class="stat meter" data-m="vram"><label>VRAM</label><b id="vram">0</b><i id="vramUnit">GB</i><span class="track"><span class="fill" id="vramBar"></span></span></div>
-          <div class="stat meter" data-m="cpuLoad"><label>CPU</label><b id="cpu">0</b><i>%</i><span class="track"><span class="fill" id="cpuBar"></span></span></div>
-          <div class="stat meter" data-m="ram"><label>RAM</label><b id="ram">0</b><i>GB</i><span class="track"><span class="fill" id="ramBar"></span></span></div>
-          <div class="stat" data-m="time"><label>Time</label><b id="clock">--:--</b></div>
-        </div>
-
-        <div class="chips" id="chips">
-          <span class="chip up-chip" id="upChip" data-m="upscaler" hidden><span class="dot"></span><span id="upLabel"></span><span class="model" id="upModel"></span></span>
-          <span class="chip fgname-chip" id="fgNameChip" data-m="framegen" hidden></span>
-          <span class="chip cap-chip" id="capChip" data-m="limiter" hidden></span>
-          <span class="chip np-chip" id="npChip" hidden><span class="np-ic">♪</span><span id="npText"></span></span>
+        <div class="fps-sub" id="fpsSub" data-m="renderedFps" hidden>
+          <span id="rendered">0</span> rendered<span class="capped" id="fgCapped" hidden></span><span class="src" id="fgSrc"></span>
         </div>
       </div>
+
+      <div class="cell" data-fn="graph">
+        <div class="g-head"><label>Frame time</label><b id="ftAvg">–</b><i>ms</i><span class="g-scale" id="gScale"></span></div>
+        <canvas id="graph"></canvas>
+      </div>
+
+      <div class="cell stat" data-fn="frametime"><label>Frame time</label><span class="v"><b id="ft">–</b><i>ms</i></span></div>
+      <div class="cell stat" data-fn="low1"><label>1% low</label><span class="v"><b id="low1">–</b><i>fps</i></span></div>
+      <div class="cell stat" data-fn="latency"><label>Latency</label><span class="v"><b id="lat">–</b><i>ms</i></span></div>
+      <div class="cell stat" data-fn="pacing" title="Average change between consecutive frame times. Lower is smoother."><label>Pacing</label><span class="v"><b id="pacing">–</b><i>ms</i></span></div>
+
+      <div class="cell stat meter" data-fn="gpuLoad"><label>GPU</label><span class="v"><b id="gpu">–</b><i>%</i></span><span class="track"><span class="fill" id="gpuBar"></span></span></div>
+      <div class="cell stat" data-fn="gpuTemp"><label>GPU temp</label><span class="v"><b id="gpuTemp">–</b><i>°C</i></span></div>
+      <div class="cell stat" data-fn="gpuClock"><label>GPU clock</label><span class="v"><b id="gpuClock">–</b><i>MHz</i></span></div>
+      <div class="cell stat meter" data-fn="vram"><label>VRAM</label><span class="v"><b id="vram">–</b><i id="vramUnit">GB</i></span><span class="track"><span class="fill" id="vramBar"></span></span></div>
+      <div class="cell stat meter" data-fn="cpuLoad"><label>CPU</label><span class="v"><b id="cpu">–</b><i>%</i></span><span class="track"><span class="fill" id="cpuBar"></span></span></div>
+      <div class="cell stat meter" data-fn="ram"><label>RAM</label><span class="v"><b id="ram">–</b><i>GB</i></span><span class="track"><span class="fill" id="ramBar"></span></span></div>
+
+      <div class="cell chips" data-fn="upscaler"><span class="chip up-chip" id="upChip"><span class="dot"></span><span id="upLabel">Upscaler</span><span class="model" id="upModel"></span></span></div>
+      <div class="cell chips" data-fn="fgname"><span class="chip fgname-chip" id="fgNameChip">Frame gen</span></div>
+      <div class="cell chips" data-fn="cap"><span class="chip cap-chip" id="capChip">No cap</span></div>
+
+      <div class="cell" data-fn="clock">
+        <b class="time" id="clock">--:--</b>
+        <span class="date" id="date"></span>
+      </div>
+
+      <div class="cell" data-fn="music">
+        <span class="np-art" id="npArt"><span class="eq"><i></i><i></i><i></i></span><span class="np-act" id="npAct"></span></span>
+        <span class="np-meta"><b id="npTitle">Nothing playing</b><span id="npSub">Start music in any player</span></span>
+      </div>
+
+      <div class="cell" data-fn="game">
+        <img class="g-cover" id="gCover" alt="">
+        <span class="g-meta"><b id="gameName"></b><span><span class="live" id="live"></span><span id="session">–</span></span></span>
+      </div>
     </div>
+
+    <!-- Music hotkey feedback when the music cell is off -->
     <div class="toast" id="toast" aria-live="polite">
       <span class="t-ic" id="tIcon"></span>
       <span class="t-body"><b id="tTitle"></b><span id="tSub"></span></span>
     </div>
+
+    <!-- Arrange mode -->
+    <div id="guides"></div>
+    <div id="dropMark"></div>
+    <div class="editbar" id="editbar">
+      <div class="eb-title"><b>Arrange overlay</b><span>Drag a panel by its tab · drag a part out to split it off · drop it on a panel to join</span></div>
+      <div class="eb-style" id="ebStyle"><button data-style="connected">Connected</button><button data-style="separate">Separate</button></div>
+      <div class="eb-acts">
+        <button id="ebRotate" title="Turn the selected panel between a row and a column (or double-click it)">Row / column</button>
+        <button id="ebReset" title="Line every panel up from the corner again">Reset</button>
+        <button id="ebCancel">Cancel</button>
+        <button id="ebDone" class="primary">Done</button>
+      </div>
+    </div>
   </div>
+  <script src="panels.js"></script>
   <script src="overlay.js"></script>
 </body>
 </html>

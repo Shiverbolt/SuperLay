@@ -14,20 +14,25 @@
 
   <div class="app">
     <nav class="side" id="nav">
-      <button data-page="home" class="active"><span class="ic">◉</span>Overview</button>
-      <button data-page="overlay"><span class="ic">▣</span>Overlay</button>
-      <button data-page="metrics"><span class="ic">≋</span>Metrics</button>
-      <button data-page="themes"><span class="ic">◐</span>Themes</button>
-      <button data-page="framegen"><span class="ic">⧉</span>Frame gen &amp; upscaling</button>
-      <button data-page="limiter"><span class="ic">◷</span>Frame limiter</button>
-      <button data-page="optiscaler"><span class="ic">✦</span>OptiScaler</button>
-      <button data-page="games"><span class="ic">▤</span>Games</button>
-      <button data-page="hotkeys"><span class="ic">⌘</span>Hotkeys</button>
-      <button data-page="components"><span class="ic">⬡</span>Components<span class="nav-badge" id="compBadge" hidden></span></button>
-      <button data-page="general"><span class="ic">⚙</span>General</button>
-      <button data-page="diag"><span class="ic">⚑</span>Diagnostics</button>
-      <div class="side-foot" id="version"></div>
+      <span class="nav-pill" id="navPill" aria-hidden="true"></span>
+      <button data-page="home" class="active" data-tip="Overview"><svg class="ic" viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7V19a1.5 1.5 0 0 1-1.5 1.5h-4.5v-6h-5v6H5A1.5 1.5 0 0 1 3.5 19z"/></svg><span class="lbl">Overview</span></button>
+      <button data-page="overlay" data-tip="Overlay"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><rect x="6" y="7" width="6" height="4" rx="1.4"/><rect x="14.5" y="13.5" width="3.5" height="3.5" rx="1"/></svg><span class="lbl">Overlay &amp; tiles</span></button>
+      <button data-page="metrics" data-tip="Metrics"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12.5h4l2.6-6.5 4.4 13 2.8-6.5H21"/></svg><span class="lbl">Metrics</span></button>
+      <button data-page="themes" data-tip="Themes"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" class="fillc"/></svg><span class="lbl">Themes</span></button>
+      <button data-page="framegen" data-tip="Frame gen &amp; upscaling"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="8" width="11" height="11" rx="2.5"/><path d="M8 4.5h9.5A2.5 2.5 0 0 1 20 7v9.5"/></svg><span class="lbl">Frame gen &amp; upscaling</span></button>
+      <button data-page="limiter" data-tip="Frame limiter"><svg class="ic" viewBox="0 0 24 24"><path d="M4.6 17.5a8.5 8.5 0 1 1 14.8 0"/><path d="m12 13.5 4-4.5"/><circle cx="12" cy="13.8" r="1.4"/></svg><span class="lbl">Frame limiter</span></button>
+      <button data-page="optiscaler" data-tip="OptiScaler"><svg class="ic" viewBox="0 0 24 24"><path d="m11 3.5 1.7 4.8 4.8 1.7-4.8 1.7L11 16.5l-1.7-4.8L4.5 10l4.8-1.7z"/><path d="m18 15 .8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg><span class="lbl">OptiScaler</span></button>
+      <button data-page="games" data-tip="Games"><svg class="ic" viewBox="0 0 24 24"><path d="M7.5 7.5h9a4.5 4.5 0 0 1 4.5 4.5v1.3a3.2 3.2 0 0 1-5.8 1.9l-.7-.9h-5l-.7.9A3.2 3.2 0 0 1 3 13.3V12a4.5 4.5 0 0 1 4.5-4.5z"/><path d="M8 10.3v3.4M6.3 12h3.4"/><circle cx="15.3" cy="11" r=".6" class="fillc"/><circle cx="17.3" cy="13" r=".6" class="fillc"/></svg><span class="lbl">Games</span></button>
+      <button data-page="hotkeys" data-tip="Hotkeys &amp; music"><svg class="ic" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9"/></svg><span class="lbl">Hotkeys &amp; music</span></button>
+      <button data-page="components" data-tip="Components"><svg class="ic" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg><span class="lbl">Components</span><span class="nav-badge" id="compBadge" hidden></span></button>
+      <button data-page="general" data-tip="General"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg><span class="lbl">General</span></button>
+      <button data-page="diag" data-tip="Diagnostics"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v4.5M12 15.8h.01"/></svg><span class="lbl">Diagnostics</span></button>
+      <div class="side-foot">
+        <button class="collapse" id="navCollapse" title="Collapse sidebar" aria-label="Collapse sidebar"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9.5 4v16M15.5 10l-2 2 2 2"/></svg></button>
+        <span id="version"></span>
+      </div>
     </nav>
+    <div class="tip" id="navTip" role="tooltip"></div>
 
     <main class="pages">
       <!-- ================================================= overview -->
@@ -57,55 +62,63 @@
 
       <!-- ================================================= overlay -->
       <section class="page" data-page="overlay">
-        <h1>Overlay</h1>
-        <div class="group">
-          <div class="field">
-            <div class="label">Layout</div>
-            <div class="layout-pick" data-seg="overlay.layout">
-              <!-- ids stay pill/card/minimal (saved settings); labels describe the shapes: Bar, Card, Pill -->
-              <button data-v="pill" title="A slim strip with every metric in one row">
-                <svg class="lp" viewBox="0 0 96 56" aria-hidden="true">
-                  <rect class="lp-ov" x="6" y="6" width="84" height="11" rx="5.5"/>
-                  <rect class="lp-acc" x="10" y="9" width="10" height="5" rx="1.5"/>
-                  <polyline class="lp-ln" points="24,13 27,11 30,12.5 33,10 36,12 39,11"/>
-                  <rect class="lp-dim" x="43" y="10" width="8" height="3" rx="1.5"/><rect class="lp-dim" x="54" y="10" width="8" height="3" rx="1.5"/>
-                  <rect class="lp-dim" x="65" y="10" width="8" height="3" rx="1.5"/><rect class="lp-dim" x="76" y="10" width="10" height="3" rx="1.5"/>
-                </svg>Bar</button>
-              <button data-v="card" title="A panel with large FPS, graph and meters">
-                <svg class="lp" viewBox="0 0 96 56" aria-hidden="true">
-                  <rect class="lp-ov" x="6" y="5" width="30" height="46" rx="5"/>
-                  <rect class="lp-acc" x="10" y="10" width="14" height="6" rx="1.5"/>
-                  <polyline class="lp-ln" points="10,25 14,22 18,24 22,20 26,23 32,21"/>
-                  <rect class="lp-dim" x="10" y="30" width="22" height="3" rx="1.5"/><rect class="lp-dim" x="10" y="36" width="18" height="3" rx="1.5"/>
-                  <rect class="lp-dim" x="10" y="42" width="20" height="3" rx="1.5"/>
-                </svg>Card</button>
-              <button data-v="minimal" title="Just the frame rate, as small as it gets">
-                <svg class="lp" viewBox="0 0 96 56" aria-hidden="true">
-                  <rect class="lp-ov" x="6" y="6" width="28" height="11" rx="5.5"/>
-                  <rect class="lp-acc" x="10" y="9" width="11" height="5" rx="1.5"/>
-                  <rect class="lp-ln2" x="23" y="9.5" width="7" height="4" rx="2"/>
-                </svg>Pill</button>
-            </div>
+        <h1>Overlay &amp; tiles</h1>
+        <p class="lead muted">Everything in one bar, every function as its own tile, or anything in between. Changes save as you go.</p>
+        <div class="layout-pick style-pick" id="stylePick">
+          <button data-style="connected" title="Every function in one glass bar">
+            <svg class="lp" viewBox="0 0 96 56" aria-hidden="true">
+              <rect class="lp-ov" x="6" y="6" width="84" height="12" rx="5"/>
+              <rect class="lp-acc" x="10" y="9.5" width="10" height="5" rx="1.5"/>
+              <polyline class="lp-ln" points="24,14 27,11.5 30,13 33,10.5 36,12.5 39,11.5"/>
+              <rect class="lp-dim" x="44" y="10.5" width="8" height="3" rx="1.5"/><rect class="lp-dim" x="56" y="10.5" width="8" height="3" rx="1.5"/>
+              <rect class="lp-dim" x="68" y="10.5" width="8" height="3" rx="1.5"/><rect class="lp-dim" x="79" y="10.5" width="7" height="3" rx="1.5"/>
+            </svg>Connected</button>
+          <button data-style="separate" title="Every function in a tile of its own">
+            <svg class="lp" viewBox="0 0 96 56" aria-hidden="true">
+              <rect class="lp-ov" x="6" y="6" width="17" height="12" rx="4"/><rect class="lp-acc" x="9" y="9.5" width="10" height="5" rx="1.5"/>
+              <rect class="lp-ov" x="26" y="6" width="19" height="12" rx="4"/><polyline class="lp-ln" points="29,14 32,11.5 35,13 38,10.5 42,12"/>
+              <rect class="lp-ov" x="48" y="6" width="13" height="12" rx="4"/><rect class="lp-dim" x="51" y="10.5" width="7" height="3" rx="1.5"/>
+              <rect class="lp-ov" x="72" y="6" width="18" height="12" rx="4"/><rect class="lp-dim" x="75" y="10.5" width="12" height="3" rx="1.5"/>
+              <rect class="lp-ov" x="6" y="38" width="22" height="12" rx="4"/><rect class="lp-dim" x="9" y="42.5" width="16" height="3" rx="1.5"/>
+              <rect class="lp-ov" x="70" y="38" width="20" height="12" rx="4"/><rect class="lp-dim" x="73" y="42.5" width="14" height="3" rx="1.5"/>
+            </svg>Separate tiles</button>
+        </div>
+        <div class="tile-editor">
+          <div class="screen-stage" id="tileStage">
+            <div class="stage-bg empty" id="tileStageBg"></div>
+            <iframe id="tilePreview" src="overlay.html" title="Tile layout"></iframe>
           </div>
-          <div class="field">
-            <div class="label">Position</div>
+          <div class="te-bar">
+            <span class="muted te-hint"><b>Drag a part</b> out to split it off or onto a panel to join · <b>drag the tab</b> to move · <b>double-click</b>: row/column</span>
+            <button class="btn ghost" id="tilesReset">Reset positions</button>
+            <button class="btn" id="tilesOnScreen" title="Arrange over your game or desktop (also Alt+Shift+E)">Arrange on screen</button>
+          </div>
+        </div>
+        <h2>Show</h2>
+        <div id="fnPick"></div>
+        <h2>Look</h2>
+        <div class="group">
+          <label class="toggle-row"><span>Glass<small>Frosted tiles with a light edge. Off: plain panels</small></span><input type="checkbox" data-bind="overlay.glass"><i class="sw"></i></label>
+          <label class="toggle-row"><span>Cover-art tint<small>Tints the tiles with the game's artwork</small></span><input type="checkbox" data-bind="overlay.coverBackdrop"><i class="sw"></i></label>
+          <div class="slider"><label>Scale</label><input type="range" min="0.6" max="2" step="0.05" data-bind="overlay.scale"><output data-fmt="x"></output></div>
+          <div class="slider"><label>Background opacity</label><input type="range" min="0" max="1" step="0.05" data-bind="overlay.opacity"><output data-fmt="pct"></output></div>
+          <div class="slider"><label>Corner radius</label><input type="range" min="0" max="24" step="1" data-bind="overlay.radius"><output data-fmt="px"></output></div>
+          <div class="slider"><label>Update interval<small class="muted"> · numbers; the graph always runs at 10 Hz</small></label><input type="range" min="100" max="1000" step="50" data-bind="overlay.updateMs"><output data-fmt="ms"></output></div>
+        </div>
+        <h2>Panels you haven't placed</h2>
+        <div class="group">
+          <p class="muted small">They line up together from a corner. Dragging a panel pins it where you drop it.</p>
+          <div class="field row-field">
+            <div class="label">Start from</div>
             <div class="pos-pick" data-seg="overlay.position">
               <button data-v="top-left"></button><button data-v="top-center"></button><button data-v="top-right"></button>
               <button data-v="bottom-left"></button><span></span><button data-v="bottom-right"></button>
             </div>
+            <div class="label">Line up as</div>
+            <div class="seg" data-seg="overlay.flow"><button data-v="row">Row</button><button data-v="column">Column</button></div>
           </div>
-        </div>
-        <div class="group">
-          <div class="slider"><label>Scale</label><input type="range" min="0.6" max="2" step="0.05" data-bind="overlay.scale"><output data-fmt="x"></output></div>
-          <div class="slider"><label>Background opacity</label><input type="range" min="0" max="1" step="0.05" data-bind="overlay.opacity"><output data-fmt="pct"></output></div>
-          <div class="slider"><label>Corner radius</label><input type="range" min="0" max="24" step="1" data-bind="overlay.radius"><output data-fmt="px"></output></div>
-          <div class="slider"><label>Horizontal offset</label><input type="range" min="0" max="400" step="2" data-bind="overlay.offsetX"><output data-fmt="px"></output></div>
-          <div class="slider"><label>Vertical offset</label><input type="range" min="0" max="400" step="2" data-bind="overlay.offsetY"><output data-fmt="px"></output></div>
-          <div class="slider"><label>Update interval</label><input type="range" min="100" max="1000" step="50" data-bind="overlay.updateMs"><output data-fmt="ms"></output></div>
-        </div>
-        <div class="group">
-          <label class="toggle-row"><span>Blurred cover-art backdrop<small>Tints the panel with the game's artwork</small></span><input type="checkbox" data-bind="overlay.coverBackdrop"><i class="sw"></i></label>
-          <label class="toggle-row"><span>Show game name<small>Card layout only</small></span><input type="checkbox" data-bind="overlay.showGameName"><i class="sw"></i></label>
+          <div class="slider"><label>Distance from the side</label><input type="range" min="0" max="400" step="2" data-bind="overlay.offsetX"><output data-fmt="px"></output></div>
+          <div class="slider"><label>Distance from the top / bottom</label><input type="range" min="0" max="400" step="2" data-bind="overlay.offsetY"><output data-fmt="px"></output></div>
         </div>
       </section>
 
@@ -275,7 +288,7 @@
         <h1>Hotkeys</h1>
         <div class="group">
           <div class="hk"><span>Show / hide overlay</span><button class="key" data-hk="toggleOverlay"></button></div>
-          <div class="hk"><span>Cycle layout</span><button class="key" data-hk="cycleLayout"></button></div>
+          <div class="hk"><span>Arrange overlay</span><button class="key" data-hk="arrangeTiles"></button></div>
           <div class="hk"><span>Open settings</span><button class="key" data-hk="openSettings"></button></div>
         </div>
         <p class="note">Click a shortcut, then press the new combination. Esc cancels, Backspace clears.</p>
@@ -288,7 +301,7 @@
           <div class="hk"><span>Next track</span><button class="key" data-hk="mediaNext"></button></div>
           <div class="hk"><span>Previous track</span><button class="key" data-hk="mediaPrev"></button></div>
           <label class="toggle-row"><span>Show the track on the overlay<small>A short notice in game when you use a music hotkey</small></span><input type="checkbox" data-bind="media.showToast"><i class="sw"></i></label>
-          <label class="toggle-row"><span>Always show what's playing<small>A "now playing" chip on the overlay</small></span><input type="checkbox" data-bind="media.showNowPlaying"><i class="sw"></i></label>
+          <label class="toggle-row"><span>Music on the overlay<small>Keeps the song that is playing on the overlay. Also on the Overlay page</small></span><input type="checkbox" data-fn-toggle="music"><i class="sw"></i></label>
         </div>
         <div class="now-playing-box">
           <div class="np-art" id="npIcon">♪</div>
@@ -351,6 +364,7 @@
       </section>
     </main>
   </div>
+  <script src="panels.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

@@ -31,8 +31,9 @@ contextBridge.exposeInMainWorld('superlay', {
   pauseHotkeys: invoke('hotkeys:pause'),
   rtssStatus: invoke('rtss:status'),
   rtssApply: invoke('rtss:apply'),
+  editTiles: invoke('tiles:edit'),
   on: (ch, fn) => {
-    if (!['settings:changed', 'games:changed', 'pm:status', 'components:changed', 'opti:changed'].includes(ch)) return;
+    if (!['settings:changed', 'games:changed', 'pm:status', 'components:changed', 'opti:changed', 'tiles:editing'].includes(ch)) return;
     ipcRenderer.on(ch, (_e, d) => fn(d));
   },
 });

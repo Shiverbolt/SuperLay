@@ -5,26 +5,87 @@
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  let { settings: S, presets, version } = await api.getSettings();
+  let { settings: S, presets, version, glass } = await api.getSettings();
   let diag = null;
   let games = [];
   $('#version').textContent = `v${version}`;
+  document.body.classList.toggle('glass', !!glass);
 
   const get = (o, p) => p.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
   const patchFor = (p, v) => p.split('.').reduceRight((acc, k) => ({ [k]: acc }), v);
   const set = (p, v) => api.setSettings(patchFor(p, v)).then((s) => { S = s; refreshAll(); });
 
   // ---------------------------------------------------------------- nav
-  $$('#nav button').forEach((b) => b.addEventListener('click', () => {
-    $$('#nav button').forEach((x) => x.classList.toggle('active', x === b));
-    $$('.page').forEach((p) => p.classList.toggle('active', p.dataset.page === b.dataset.page));
-    if (b.dataset.page === 'games') loadGames();
-    if (b.dataset.page === 'limiter') { limiterDirty = false; loadLimiter(); }
-    if (b.dataset.page === 'components') loadComps(true);
-    if (b.dataset.page === 'optiscaler') loadOpti(true);
-    if (b.dataset.page === 'hotkeys') api.mediaState().then(renderMedia);
-    $$('.seg, .layout-pick, .pos-pick').forEach(placeThumb);
-  }));
+  const navButtons = $$('#nav > button');
+  const pill = $('#navPill');
+  function placePill(animate = true) {
+    const b = $('#nav > button.active');
+    if (!b) return;
+    if (!animate) pill.style.transition = 'none';
+    pill.style.transform = `translateY(${b.offsetTop}px)`;
+    if (!animate) { void pill.offsetWidth; pill.style.transition = ''; }
+  }
+  function stagger(page) { [...page.children].forEach((el, i) => el.style.setProperty('--i', Math.min(i, 12))); }
+  function showPage(b) {
+    const from = navButtons.findIndex((x) => x.classList.contains('active'));
+    const to = navButtons.indexOf(b);
+    if (from === to) return;
+    const swap = () => {
+      navButtons.forEach((x) => x.classList.toggle('active', x === b));
+      $$('.page').forEach((p) => p.classList.toggle('active', p.dataset.page === b.dataset.page));
+      $('.pages').scrollTop = 0;
+      stagger($(`.page[data-page="${b.dataset.page}"]`));
+      $$('.seg, .layout-pick, .pos-pick').forEach(placeThumb);
+      syncRanges();
+      placePill();
+    };
+    document.documentElement.classList.toggle('nav-up', to < from);
+    if (document.startViewTransition && !S.theme.reduceMotion) document.startViewTransition(swap); else swap();
+    const page = b.dataset.page;
+    if (page === 'games') loadGames();
+    if (page === 'limiter') { limiterDirty = false; loadLimiter(); }
+    if (page === 'components') loadComps(true);
+    if (page === 'optiscaler') loadOpti(true);
+    if (page === 'hotkeys') api.mediaState().then(renderMedia);
+    if (page === 'overlay' || page === 'home') requestAnimationFrame(pushPreview);
+  }
+  navButtons.forEach((b) => b.addEventListener('click', () => showPage(b)));
+  window.addEventListener('resize', () => placePill(false));
+
+  // collapsible sidebar: icons only, names as tooltips
+  function applyNav(animate) {
+    document.body.classList.toggle('nav-collapsed', !!S.ui?.navCollapsed);
+    $('#navCollapse').title = S.ui?.navCollapsed ? 'Expand sidebar' : 'Collapse sidebar';
+    if (!animate) placePill(false);
+  }
+  $('#navCollapse').addEventListener('click', () => {
+    S = { ...S, ui: { ...(S.ui || {}), navCollapsed: !S.ui?.navCollapsed } };
+    applyNav(true);
+    api.setSettings({ ui: { navCollapsed: S.ui.navCollapsed } });
+  });
+  const tip = $('#navTip');
+  navButtons.forEach((b) => {
+    b.addEventListener('mouseenter', () => {
+      if (!document.body.classList.contains('nav-collapsed')) return;
+      const r = b.getBoundingClientRect();
+      tip.textContent = b.dataset.tip;
+      tip.style.left = `${r.right + 10}px`;
+      tip.style.top = `${r.top + r.height / 2 - 14}px`;
+      tip.classList.add('on');
+    });
+    b.addEventListener('mouseleave', () => tip.classList.remove('on'));
+  });
+  applyNav(false);
+  stagger($('.page.active'));
+  requestAnimationFrame(() => placePill(false));
+
+  // range inputs paint their filled part
+  function syncRange(el) {
+    const min = +el.min || 0, max = +el.max || 100;
+    el.style.setProperty('--p', `${((+el.value - min) / (max - min)) * 100}%`);
+  }
+  function syncRanges() { $$('input[type=range]').forEach(syncRange); }
+  document.addEventListener('input', (e) => { if (e.target.type === 'range') syncRange(e.target); });
 
   // ---------------------------------------------------------------- generic bindings
   const FMT = {
@@ -79,33 +140,66 @@
     t.style.left = `${on.offsetLeft}px`; t.style.width = `${on.offsetWidth}px`;
   }
 
-  // ---------------------------------------------------------------- metrics
+  // ---------------------------------------------------------------- metrics: what the FPS part shows
   const METRICS = [
-    ['fps', 'Displayed FPS', 'Frames that reached the screen'],
-    ['renderedFps', 'Rendered FPS', 'Shown when frame generation is active'],
-    ['framegen', 'Frame-gen badge', 'Multiplier and generator name'],
-    ['frametime', 'Frame time', 'Average displayed frame time'],
-    ['graph', 'Frame-time graph', 'With stutter markers'],
-    ['low1', '1% low', ''],
-    ['latency', 'PC latency', 'Needs Reflex/PCL markers from the game'],
-    ['pacing', 'Pacing', 'Average frame-to-frame change; lower is smoother'],
-    ['limiter', 'Frame cap', 'RTSS cap and limiter mode'],
-    ['nowPlaying', 'Now playing', 'The song playing in Spotify, your browser or another player'],
-    ['upscaler', 'Upscaler', 'DLSS / FSR / XeSS and version'],
-    ['gpuLoad', 'GPU load', ''],
-    ['gpuTemp', 'GPU temperature', ''],
-    ['gpuClock', 'GPU clock', ''],
-    ['vram', 'VRAM', ''],
-    ['cpuLoad', 'CPU load', ''],
-    ['ram', 'RAM', ''],
-    ['time', 'Clock', 'Current time'],
+    ['FPS', [
+      ['renderedFps', 'Rendered FPS', 'Under the FPS while frame generation is active'],
+      ['framegen', 'Frame-gen badge', 'The multiplier next to the FPS'],
+    ]],
   ];
-  $('#metricToggles').innerHTML = METRICS.map(([k, n, d]) => `
-    <label class="toggle-row"><span>${n}${d ? `<small>${d}</small>` : ''}</span><input type="checkbox" data-metric="${k}"><i class="sw"></i></label>`).join('');
-  // "Now playing" lives with the music settings (also on the Hotkeys page); the rest are overlay metrics.
-  const metricPath = (k) => (k === 'nowPlaying' ? 'media.showNowPlaying' : `metrics.${k}`);
-  $$('[data-metric]').forEach((el) => el.addEventListener('change', () => set(metricPath(el.dataset.metric), el.checked)));
-  function syncMetrics() { $$('[data-metric]').forEach((el) => { el.checked = get(S, metricPath(el.dataset.metric)) !== false; }); }
+  $('#metricToggles').innerHTML = METRICS.map(([tile, items]) => `
+    <div class="mgroup"><div class="mg-title">${tile}</div>${items.map(([k, n, d]) => `
+      <label class="toggle-row"><span>${n}${d ? `<small>${d}</small>` : ''}</span><input type="checkbox" data-metric="${k}"><i class="sw"></i></label>`).join('')}</div>`).join('')
+    + '<p class="muted small mg-note">Choose the rest (frame time, GPU, clock, music…) under <b>Overlay &amp; tiles</b>.</p>';
+  $$('[data-metric]').forEach((el) => el.addEventListener('change', () => set(`metrics.${el.dataset.metric}`, el.checked)));
+  function syncMetrics() { $$('[data-metric]').forEach((el) => { el.checked = get(S, `metrics.${el.dataset.metric}`) !== false; }); }
+
+  // ---------------------------------------------------------------- overlay functions and panels
+  const P = window.Panels;
+  const GROUPS = [...new Set(P.FNS.map((f) => f.group))];
+  $('#fnPick').innerHTML = GROUPS.map((g) => `
+    <div class="fn-group"><div class="mg-title">${g}</div><div class="fn-grid">${P.FNS.filter((f) => f.group === g).map((f) => `
+      <label class="fn" data-fnc="${f.id}" title="${esc(f.desc)}">
+        <span class="fn-txt"><b>${esc(f.label)}</b>${f.desc ? `<small>${esc(f.desc)}</small>` : ''}</span>
+        <input type="checkbox" data-fn-toggle="${f.id}"><i class="sw"></i>
+      </label>`).join('')}</div></div>`).join('');
+  const panelsOf = () => P.normalize(S.overlay.panels);
+  function setPanels(panels, extra = {}) {
+    S = { ...S, overlay: { ...S.overlay, ...extra, panels } };
+    api.setSettings({ overlay: { ...extra, panels } });
+    pushPreview();
+    syncFns();
+  }
+  document.addEventListener('change', (e) => {
+    const id = e.target.dataset?.fnToggle;
+    if (!id) return;
+    setPanels(P.setFn(panelsOf(), id, e.target.checked, S.overlay.style));
+  });
+  $$('#stylePick [data-style]').forEach((b) => b.addEventListener('click', () => {
+    const style = b.dataset.style;
+    const cur = panelsOf();
+    setPanels(style === 'connected' ? P.connect(cur) : P.separate(cur), { style });
+  }));
+  function syncFns() {
+    const panels = panelsOf();
+    $$('[data-fn-toggle]').forEach((el) => { el.checked = P.isOn(panels, el.dataset.fnToggle); });
+    $$('[data-fnc]').forEach((el) => el.classList.toggle('on', P.isOn(panels, el.dataset.fnc)));
+    // highlight the style only when the layout really is one of them
+    const style = panels.length === 1 && panels[0].fns.length > 1 ? 'connected' : panels.length > 1 && panels.every((p) => p.fns.length === 1) ? 'separate' : '';
+    $$('#stylePick [data-style]').forEach((b) => b.classList.toggle('on', b.dataset.style === style));
+  }
+  $('#tilesReset').addEventListener('click', () => setPanels(panelsOf().map((p) => ({ ...p, pos: null }))));
+  $('#tilesOnScreen').addEventListener('click', () => api.editTiles(true));
+  api.on('tiles:editing', (on) => { $('#tilesOnScreen').textContent = on ? 'Arranging on screen…' : 'Arrange on screen'; $('#tilesOnScreen').disabled = on; });
+  // Drags in the editor come back as the new panel list.
+  window.addEventListener('message', (e) => {
+    if (e.source !== $('#tilePreview').contentWindow || e.data?.type !== 'panels') return;
+    const extra = e.data.style ? { style: e.data.style } : {};
+    S = { ...S, overlay: { ...S.overlay, ...extra, panels: e.data.panels } };
+    api.setSettings({ overlay: { ...extra, panels: e.data.panels } });
+    syncFns();
+  });
+
 
   // ---------------------------------------------------------------- presets
   $('#presets').innerHTML = Object.entries(presets).map(([k, p]) => `
@@ -127,21 +221,33 @@
   }
 
   const preview = $('#preview');
+  const tilePreview = $('#tilePreview');
   function currentGame() { return diag?.target?.key ? games.find((g) => g.key === diag.target.key) : null; }
+  // Both previews draw the whole screen scaled down. The overview zooms in (a screen ~1.7x its frame) so the
+  // tiles are readable; the tile editor shows the real screen so placement matches the game.
   function pushPreview() {
-    if (!palette || !preview.contentWindow) return;
+    if (!palette) return;
     const g = currentGame();
-    preview.contentWindow.postMessage({
-      type: 'config',
-      config: {
-        overlay: S.overlay, metrics: S.metrics, stats: S.stats, theme: S.theme, framegen: S.framegen,
-        palette, cover: g?.thumb || null, gameName: g?.name || diag?.target?.name || 'Preview', demo: true,
-      },
-    }, '*');
-    const bg = $('#stageBg');
-    if (g?.thumb) { bg.style.backgroundImage = `url("${g.thumb}")`; bg.classList.remove('empty'); } else { bg.style.backgroundImage = ''; bg.classList.add('empty'); }
+    const config = {
+      overlay: S.overlay, metrics: S.metrics, stats: S.stats, theme: S.theme, framegen: S.framegen, limiter: S.limiter,
+      palette, cover: g?.thumb || null, gameName: g?.name || diag?.target?.name || 'Preview', demo: true,
+    };
+    const st = $('#stage');
+    if (preview.contentWindow && st.offsetWidth) {
+      preview.contentWindow.postMessage({ type: 'config', config: { ...config, screen: { w: Math.round(st.offsetWidth * 1.7), h: Math.round(st.offsetHeight * 1.7) } } }, '*');
+    }
+    if (tilePreview.contentWindow) {
+      tilePreview.contentWindow.postMessage({ type: 'config', config: { ...config, screen: { w: screen.width, h: screen.height } } }, '*');
+      tilePreview.contentWindow.postMessage({ type: 'edit', on: true }, '*');
+    }
+    for (const el of [$('#stageBg'), $('#tileStageBg')]) {
+      if (g?.thumb) { el.style.backgroundImage = `url("${g.thumb}")`; el.classList.remove('empty'); } else { el.style.backgroundImage = ''; el.classList.add('empty'); }
+    }
   }
   preview.addEventListener('load', pushPreview);
+  tilePreview.addEventListener('load', pushPreview);
+  $('#tileStage').style.aspectRatio = `${screen.width} / ${screen.height}`;
+  new ResizeObserver(() => pushPreview()).observe($('#stage'));
 
   $('#demoToggle').addEventListener('change', (e) => api.setDemo(e.target.checked));
 
@@ -735,7 +841,8 @@
 
   // ---------------------------------------------------------------- wiring
   function refreshAll() {
-    syncBindings(); syncMetrics(); syncPresets(); syncHotkeys();
+    syncBindings(); syncMetrics(); syncPresets(); syncHotkeys(); syncRanges(); syncFns();
+    document.documentElement.classList.toggle('reduce-motion', !!S.theme.reduceMotion);
     if (document.activeElement !== bl) bl.value = (S.blocklist || []).join('\n');
     refreshPalette();
   }

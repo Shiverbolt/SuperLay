@@ -1,21 +1,49 @@
 # SuperLay
 
-A minimal performance overlay for Windows games. It themes itself from each game's cover art and reports frame generation correctly.
+A glassy, minimal performance overlay for Windows games. Keep it as one connected bar, split every function (FPS, frame-time graph, GPU, CPU, clock, music and more) into its own tile, or mix the two, and place each anywhere on the screen. It themes itself from each game's cover art, reads frame generation from the frames themselves, and configures OptiScaler for you.
+
+![SuperLay 2.0 over Wuthering Waves with FSR 3 frame generation](docs/screenshots/ingame-wuwa.jpg)
+<sub>Live over Wuthering Waves at ~270 fps with FSR 3 frame generation: one connected bar, with the FPS part dragged to the end.</sub>
+
+## What's new in 2.0
+
+- **Connected, separate, or both.** Every function is its own part. Keep them in one bar, give each its own tile, or drag a part out of the bar to split it off and push it back to rejoin. Arrange it all over the game itself with **Alt+Shift+E**.
+- **Glass.** Frosted panels with a light edge, Windows 11 acrylic in the settings window, and animations throughout: page transitions, a sliding nav highlight, panels that fade in.
+- **A smoother graph.** The frame-time graph redraws every display frame with a scale that doesn't pump, and stutter spikes stand out.
+- **Steady numbers.** Values snap to the real reading on a steady tick, like RTSS, instead of counting up and down.
+- **Better frame-gen detection.** Generated frames show up as a repeating rhythm in GPU work; SuperLay now reads that rhythm over a whole second instead of frame by frame, so FSR 3 FG in Wuthering Waves reads 2× steadily instead of flickering off when a frame is late.
+- **Less empty space.** The settings sidebar collapses to icons, and a maximized window scales up to fit big screens.
 
 ![SuperLay over Forza Horizon 6, themed from its cover art](docs/screenshots/ingame-forza.png)
-<sub>Live over Forza Horizon 6. The pink palette and backdrop come from the game's cover art, and FSR 4 is detected as active.</sub>
+<sub>Over Forza Horizon 6 (1.x). The pink palette and backdrop come from the game's cover art, and FSR 4 is detected as active.</sub>
 
-![Bar layout with frame generation, upscaler and frame cap](docs/screenshots/overlay-pill.png)
+![The connected bar](docs/screenshots/overlay-bar.png)
 
-| Card layout with frame generation | Per-game themes from cover art |
+![The same functions as separate tiles](docs/screenshots/overlay-separate.png)
+
+![A mix placed around the screen: FPS and graph top left, clock top centre, a GPU/CPU column top right, game and music at the bottom](docs/screenshots/overlay-mixed.png)
+
+| Overlay & tiles: connected or separate, drag parts anywhere | Collapsible icon sidebar |
 |---|---|
-| ![Card layout preview showing 233 displayed and 116 rendered FPS with FG 2×](docs/screenshots/home-card.png) | ![Games page with Forza Horizon 6 and Wuthering Waves themes](docs/screenshots/games.png) |
-| **Frame gen and upscaling: every number shows its source** | **Overlay layout, position and sizing** |
-| ![Frame generation settings explaining measured, Reflex, estimated, Lossless Scaling and manual sources](docs/screenshots/framegen.png) | ![Overlay settings with layout and position pickers](docs/screenshots/overlay.png) |
-| **Theme presets and cover-art mode** | **Bar layout (default)** |
-| ![Theme settings with presets](docs/screenshots/themes.png) | ![Overview with the bar layout preview](docs/screenshots/home.png) |
+| ![Overlay settings with the layout editor](docs/screenshots/overlay.png) | ![Settings with the sidebar collapsed to icons](docs/screenshots/overlay-collapsed.png) |
+| **Frame gen and upscaling: every number shows its source** | **Per-game themes from cover art** |
+| ![Frame generation settings explaining measured, Reflex, estimated, Lossless Scaling and manual sources](docs/screenshots/framegen.png) | ![Games page with each game's cover-art palette](docs/screenshots/games.png) |
+| **Theme presets and cover-art mode** | **Overview** |
+| ![Theme settings with presets](docs/screenshots/themes.png) | ![Overview with the live preview](docs/screenshots/home.png) |
 
-Regenerate the settings screenshots with `npm run shots`.
+Regenerate the screenshots with `npm run shots`.
+
+## Panels and tiles
+
+Every function is its own part: FPS (with the frame-gen multiplier and rendered rate), the frame-time graph, frame time, 1% low, PC latency, pacing, GPU load, GPU temperature, GPU clock, VRAM, CPU load, RAM, upscaler, frame-gen name, frame cap, clock, music and the game (cover, name, play time). Parts sit in glass panels, in a row or a column:
+
+- **Connected**: everything in one bar, like 1.x.
+- **Separate tiles**: every part in a panel of its own.
+- **Anything in between**: in arrange mode, drag a part out of a panel to split it off, or drop it onto another panel to join it there.
+
+Switch parts on under **Settings → Overlay & tiles** and arrange them on the miniature screen there, or press **Alt+Shift+E** in game to arrange them over the game itself. Drag a panel by its tab to move it; it snaps to the screen edges, the centre line and other panels (hold **Alt** to place freely). Double-click a panel (or press **R**) to turn it between a row and a column; arrow keys nudge, **Enter** or **Done** saves, **Esc** cancels. Panels you haven't placed line up from a corner. A part with nothing to show (no music playing, no cap set) hides itself, and so does a panel of them.
+
+Settings from 1.x carry over: Bar becomes a connected row, Card a connected column, Pill just FPS and the cap.
 
 ## Install
 
@@ -46,7 +74,7 @@ Frame capture works without admin if your account is in *Performance Log Users*;
 | Hotkey | Action |
 |---|---|
 | Alt+Shift+O | Show / hide overlay |
-| Alt+Shift+L | Cycle layout (bar → card → pill) |
+| Alt+Shift+E | Arrange the overlay on screen |
 | Alt+Shift+S | Settings |
 | Ctrl+Alt+Space | Music: play / pause |
 | Ctrl+Alt+→ / ← | Music: next / previous track |
@@ -59,15 +87,14 @@ Most overlays count *presents*, so FG either doesn't show or gets double-counted
 - **Rendered FPS**: real game frames. Each value is tagged with how it was worked out:
   - **measured**: PresentMon tagged each frame as generated (AMD AFMF, Intel XeSS FG).
   - **reflex timing**: the game emits Reflex/PCL markers, so the simulation rate is measured directly.
-  - **estimated**: an FG library is loaded and per-present GPU time splits into heavy (rendered) and light (generated) frames. Several windows must agree before this is trusted.
+  - **estimated**: an FG library is loaded and per-present GPU time repeats every N+1 frames (one rendered, N generated). SuperLay looks for that period with autocorrelation over each second, with a heavy/light split as a second opinion. Several windows must agree before this is trusted, and only a clear absence of the rhythm turns it off again: a hitch or a few dropped frames leave it on. A real Wuthering Waves capture is part of the tests.
   - **lossless scaling**: Lossless Scaling's output rate compared with the game's own present rate.
   - **manual**: a multiplier you set (useful for DLSS Multi Frame Gen).
 
 ## Music controls
 
-The music hotkeys control whatever Windows shows as playing (Spotify, browser tabs, Apple Music, Media Player and others), through Windows' media session API. In game, a short notice on the overlay shows the track you switched to, and an optional "now playing" chip can stay on the overlay. Change the keys or turn the controls off under **Settings → Hotkeys**.
+The music hotkeys control whatever Windows shows as playing (Spotify, browser tabs, Apple Music, Media Player and others), through Windows' media session API. In game, the Music part shows what is playing and flashes the action when you use a music hotkey; without it, a short notice shows the track you switched to. Change the keys or turn the controls off under **Settings → Hotkeys**.
 
-![Music notice on the overlay](docs/screenshots/overlay-music.png)
 
 ## OptiScaler
 
@@ -106,6 +133,7 @@ On a game's first launch, SuperLay looks up its cover art. It uses the Steam `ap
 
 - Exclusive-fullscreen DX9/DX11 games draw over every desktop window, including this overlay. Use borderless. DX12/Vulkan "fullscreen" is fine.
 - GPU temperature and clocks come from the same D3DKMT counters Task Manager uses. AMD doesn't report power there.
+- OBS **Game Capture** records only the game, not windows on top of it. To record the overlay, add a **Window Capture** of `[SuperLay.exe]: SuperLay Overlay` (capture method *Windows 10 (1903 and up)*) above the Game Capture, or use Display Capture.
 
 ## Layout
 
@@ -113,5 +141,6 @@ On a game's first launch, SuperLay looks up its cover art. It uses the Steam `ap
 - `src/main/helper.ps1`: sensors, foreground window, module and mapped-DLL probes (in-box PowerShell + C#)
 - `src/main/detect.js`: upscaler / FG library detection
 - `src/main/theme.js`: game identification, cover art lookup, palette extraction
+- `src/renderer/panels.js`: the panel model (connect, separate, split, join), shared by the overlay, settings and main
 - `src/renderer/`: overlay and settings UI
-- `test/run.js`: frame statistics tests (`npm test`)
+- `test/run.js`: frame statistics, panels and settings migration tests (`npm test`)

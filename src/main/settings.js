@@ -1,8 +1,12 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const Panels = require('../renderer/panels');
 
 const DEFAULTS = {
+  ui: {
+    navCollapsed: false,       // settings sidebar: icons only
+  },
   general: {
     launchAtStartup: false,
     startMinimized: true,
@@ -10,15 +14,20 @@ const DEFAULTS = {
     hideWhenUnfocused: true,
   },
   overlay: {
-    layout: 'pill',            // pill | card | minimal
-    position: 'top-left',      // top-left | top-right | bottom-left | bottom-right | top-center
-    offsetX: 10,
-    offsetY: 10,
+    // Panels of functions (see src/renderer/panels.js). One panel = the connected bar; one per function =
+    // separate tiles. pos null = lines up with the other unplaced panels from `position`; otherwise placed
+    // by hand in arrange mode: { ax: l|c|r, ay: t|b, x, y } measured from that side of the screen.
+    panels: Panels.DEFAULT_PANELS(),
+    style: 'connected',        // connected | separate: where a function goes when you switch it on
+    flow: 'row',               // row | column: how unplaced panels line up
+    position: 'top-left',      // corner (or top-center) unplaced panels start from
+    offsetX: 12,
+    offsetY: 12,
+    glass: true,
     scale: 1,
     opacity: 0.9,
     updateMs: 250,
     coverBackdrop: true,
-    showGameName: true,
     radius: 14,
   },
   metrics: {
@@ -69,7 +78,7 @@ const DEFAULTS = {
   },
   hotkeys: {
     toggleOverlay: 'Alt+Shift+O',
-    cycleLayout: 'Alt+Shift+L',
+    arrangeTiles: 'Alt+Shift+E',
     openSettings: 'Alt+Shift+S',
     mediaPlayPause: 'Ctrl+Alt+Space',
     mediaNext: 'Ctrl+Alt+Right',
@@ -93,6 +102,26 @@ const DEFAULTS = {
   ],
 };
 
+/**
+ * 1.x had one panel with a layout (pill | card | minimal) and metric switches; the 2.0 previews had fixed tiles.
+ * Both become panels of functions, keeping what was switched on and where tiles were placed.
+ */
+function migrate(saved) {
+  const o = saved.overlay;
+  if (!o || Array.isArray(o.panels)) return saved;
+  const { layout, showGameName, tiles, ...rest } = o;
+  let panels, style;
+  if (Array.isArray(tiles)) {
+    panels = Panels.fromTiles(tiles, saved.metrics);
+    style = 'separate';
+  } else {
+    panels = Panels.fromLayout(layout || 'pill', saved.metrics, { music: !!saved.media?.showNowPlaying, game: showGameName !== false });
+    style = 'connected';
+  }
+  if (!panels.length) panels = Panels.DEFAULT_PANELS();
+  return { ...saved, overlay: { ...rest, panels, style } };
+}
+
 function isObj(v) { return v && typeof v === 'object' && !Array.isArray(v); }
 
 function merge(base, patch) {
@@ -111,8 +140,15 @@ class Settings {
     let saved = {};
     let exists = true;
     try { saved = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch { exists = false; }
-    this.data = merge(DEFAULTS, saved);
-    if (!exists) this.save();
+    const migrated = migrate(saved);
+    this.data = merge(DEFAULTS, migrated);
+    if (this.data.hotkeys.cycleLayout !== undefined) {
+      // "Cycle layout" became "Arrange tiles"; keep the user's key if they had changed it
+      const k = this.data.hotkeys.cycleLayout;
+      if (k && k !== 'Alt+Shift+L' && !saved.hotkeys?.arrangeTiles) this.data.hotkeys.arrangeTiles = k;
+      delete this.data.hotkeys.cycleLayout;
+    }
+    if (!exists || migrated !== saved) this.save();
   }
 
   get() { return this.data; }
@@ -145,4 +181,4 @@ class Settings {
   }
 }
 
-module.exports = { Settings, DEFAULTS, merge };
+module.exports = { migrate, Settings, DEFAULTS, merge };

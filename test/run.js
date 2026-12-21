@@ -89,7 +89,30 @@ test('cadence: Wuthering Waves rhythm (generated frames not free) and GPU-wait f
   // Irregular bimodal noise (a browser's compositor) is not frame gen
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const noise = Array.from({ length: 180 }, () => (rnd() < 0.5 ? 0.3 : 1.5));
-  assert.strictEqual(PresentMon.cadenceVote(noise), 1);
+  assert.strictEqual(PresentMon.cadenceVote(noise), 0);   // unsure: never turns FG on, never forces it off
+  // A dropped frame every few pairs breaks the strict rhythm: new FG isn't trusted, FG already on stays on.
+  const hitchy = Array.from({ length: 180 }, (_, i) => (i % 2 ? 3.2 : 6.6)).map((v, i) => (i % 9 === 0 ? 6.6 : v));
+  assert.strictEqual(PresentMon.cadenceVote(hitchy), 0);
+  assert.strictEqual(PresentMon.cadenceVote(hitchy, { keep: 2 }), 2);
+});
+
+test('period vote: real Wuthering Waves capture with FSR 3 FG, every 1 s window', () => {
+  const fx = require('./fixtures/wuwa-fsr3-fg.json');
+  const windows = (xs, n) => Array.from({ length: Math.floor(xs.length / n) }, (_, i) => xs.slice(i * n, (i + 1) * n));
+  for (const w of windows(fx.off, 120)) assert.strictEqual(PresentMon.periodVote(w), 1);   // 120 fps, FG off
+  for (const w of windows(fx.on, 250)) assert.strictEqual(PresentMon.periodVote(w), 2);    // ~250 fps, FG 2x
+  // the threshold vote was unsure on most of these, which kept the badge on "off"
+  const unsure = windows(fx.on, 250).filter((w) => PresentMon.cadenceVote(w) !== 2).length;
+  assert.ok(unsure >= 5);
+  // through the smoothing: FG shows after a few windows and stays
+  const pm = new PresentMon();
+  const seen = windows(fx.on, 250).map((w) => pm.cadenceMultiplier(1, { busy: w, wait: [] }));
+  assert.deepStrictEqual(seen.slice(2), seen.slice(2).map(() => 2));
+  // synthetic: 3x and 4x periods, and irregular noise is never frame gen
+  let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  assert.strictEqual(PresentMon.periodVote(Array.from({ length: 240 }, (_, i) => (i % 3 ? 2 : 6) + rnd())), 3);
+  assert.strictEqual(PresentMon.periodVote(Array.from({ length: 240 }, (_, i) => (i % 4 ? 2 : 7) + rnd())), 4);
+  for (let k = 0; k < 20; k++) assert.notStrictEqual(PresentMon.periodVote(Array.from({ length: 200 }, () => 3 + rnd() * 3)), 2);
 });
 
 test('FG library loaded but uniform GPU cadence → FG off', () => {
@@ -138,6 +161,26 @@ test('untagged FG without Reflex: 0 ms generated frames drive cadence detection'
   const on = tl.filter((s) => s.fg.active);
   assert.ok(on.length >= tl.length - 5, `on in ${on.length}/${tl.length} updates`);
   assert.ok(on.every((s) => s.fg.source === 'cadence' && s.fg.multiplier === 2));
+});
+
+test('untagged FG with dropped frames (Wuthering Waves uncapped): stays on, then turns off when FG stops', () => {
+  // 6.6 ms real / 3.2 ms generated, but every ~11th present the pair breaks (a late frame, a second real one),
+  // and stretches of heavier hitches. Before 2.0 each broken window voted "off" and the badge blinked.
+  let seed = 3; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const rows = [];
+  let t = 0;
+  for (let i = 0; t < 24000; i++) {
+    const fgOn = t < 16000;
+    let gpu = fgOn ? (i % 2 ? 3.2 : 6.6) : 6.2 + rnd() * 0.4;
+    if (fgOn && rnd() < 0.09) gpu = 6.6;                     // broken pair
+    const ft = (fgOn ? 5.6 : 11) * (rnd() < 0.03 ? 3 : 1);    // occasional hitch
+    rows.push({ t, between: ft, display: ft, gpu, sim: 'NA' });
+    t += ft;
+  }
+  const tl = timeline(rows, 4000, { fgHint: { library: 'FSR 3 FG', loaded: true } });
+  const during = tl.slice(3, 44), after = tl.slice(-8);   // 5-15 s (after the 3-vote warm-up): on; last 2 s: off
+  assert.ok(during.every((s) => s.fg.active), `on in ${during.filter((s) => s.fg.active).length}/${during.length} updates`);
+  assert.ok(after.every((s) => !s.fg.active), 'turns off once frames are uniform');
 });
 
 test('FG hysteresis: brief gaps hold, a real stop turns it off', () => {
@@ -593,6 +636,67 @@ test('frame-gen watchdog: reverts once for a game that never shows a frame, neve
   assert.strictEqual(run(null, 70000), 0);         // not long enough yet
   // Game closed: state resets, so the next start is watched again.
   assert.strictEqual(fgHangStep({ since: 0, presented: false, reverted: true }, { running: false, presenting: false, now: 1, limitMs: 1 }), null);
+});
+
+test('settings 2.0: 1.x layouts and the 2.0 preview tiles become panels, keeping what was on', () => {
+  const { migrate, Settings } = require('../src/main/settings');
+  const fnsOf = (s) => s.overlay.panels.map((p) => p.fns);
+  // Card → one connected column; music and the game name come along
+  const card = migrate({ overlay: { layout: 'card', position: 'top-right', showGameName: true }, metrics: { time: true, cpuLoad: false, ram: false }, media: { showNowPlaying: true } });
+  assert.deepStrictEqual(fnsOf(card), [['fps', 'graph', 'frametime', 'low1', 'gpuLoad', 'gpuTemp', 'vram', 'upscaler', 'fgname', 'cap', 'clock', 'music', 'game']]);
+  assert.strictEqual(card.overlay.panels[0].dir, 'column');
+  assert.strictEqual(card.overlay.style, 'connected');
+  assert.strictEqual(card.overlay.position, 'top-right');
+  assert.ok(!('layout' in card.overlay) && !('showGameName' in card.overlay));
+  assert.deepStrictEqual(fnsOf(migrate({ overlay: { layout: 'minimal' } })), [['fps', 'cap']]);
+  // 2.0 preview tiles keep their grouping and placement, as separate panels
+  const tiles = migrate({ overlay: { tiles: [
+    { id: 'fps', on: true, pos: { ax: 'l', ay: 't', x: 12, y: 12 } }, { id: 'gpu', on: true, pos: { ax: 'r', ay: 't', x: 12, y: 12 } },
+    { id: 'graph', on: false, pos: null }, { id: 'music', on: true, pos: null },
+  ] }, metrics: { gpuClock: false } });
+  assert.deepStrictEqual(fnsOf(tiles), [['fps'], ['gpuLoad', 'gpuTemp', 'vram'], ['music']]);
+  assert.deepStrictEqual(tiles.overlay.panels[1].pos, { ax: 'r', ay: 't', x: 12, y: 12 });
+  assert.strictEqual(tiles.overlay.panels[1].dir, 'column');
+  assert.strictEqual(tiles.overlay.style, 'separate');
+  const already = { overlay: { panels: [{ id: 'a', fns: ['clock'], dir: 'row', pos: null }] } };
+  assert.strictEqual(migrate(already), already);                   // current settings are left alone
+  // Through the store: an old file is migrated and saved, and the layout hotkey becomes the arrange hotkey.
+  const dir = fsx.mkdtempSync(pathx.join(osx.tmpdir(), 'sl-mig-'));
+  fsx.writeFileSync(pathx.join(dir, 'settings.json'), JSON.stringify({ overlay: { layout: 'pill' }, hotkeys: { cycleLayout: 'Ctrl+F9' } }));
+  const s = new Settings(dir).get();
+  assert.strictEqual(s.hotkeys.arrangeTiles, 'Ctrl+F9');
+  assert.ok(!('cycleLayout' in s.hotkeys));
+  assert.strictEqual(s.overlay.panels.length, 1);
+});
+
+test('panels: connect, separate, switch functions, pull one out and drop it back', () => {
+  const P = require('../src/renderer/panels');
+  let ps = P.DEFAULT_PANELS();
+  const all = P.enabled(ps);
+  const sep = P.separate(ps);
+  assert.strictEqual(sep.length, all.length);
+  assert.ok(sep.every((p) => p.fns.length === 1 && p.pos === null));
+  assert.deepStrictEqual(P.connect(sep)[0].fns, all);               // and back, same order
+  // switching on joins the bar in catalogue order when connected, becomes a tile when separate
+  ps = P.setFn(ps, 'gpuClock', true, 'connected');
+  assert.strictEqual(ps.length, 1);
+  assert.strictEqual(ps[0].fns[ps[0].fns.indexOf('gpuTemp') + 1], 'gpuClock');
+  ps = P.setFn(ps, 'clock', true, 'separate');
+  assert.deepStrictEqual(ps.map((p) => p.fns.length), [12, 1]);
+  ps = P.setFn(ps, 'clock', false);
+  assert.strictEqual(ps.length, 1);                                // empty panels go away
+  // pull GPU load out, then drop it back before VRAM
+  let id;
+  [ps, id] = P.detach(ps, 'gpuLoad', { ax: 'c', ay: 't', x: 0, y: 300 });
+  assert.deepStrictEqual(ps.find((p) => p.id === id).fns, ['gpuLoad']);
+  assert.ok(!ps[0].fns.includes('gpuLoad'));
+  ps = P.merge(ps, id, ps[0].id, ps[0].fns.indexOf('vram'));
+  assert.strictEqual(ps.length, 1);
+  assert.strictEqual(ps[0].fns[ps[0].fns.indexOf('vram') - 1], 'gpuLoad');
+  // a lone function can't be detached from itself; junk is cleaned up
+  const [same, sid] = P.detach([{ id: 'x', fns: ['fps'] }], 'fps');
+  assert.strictEqual(sid, 'x'); assert.strictEqual(same.length, 1);
+  assert.deepStrictEqual(P.normalize([{ fns: ['fps', 'nope', 'fps'] }, { fns: [] }, null]).map((p) => p.fns), [['fps']]);
 });
 
 (async () => {

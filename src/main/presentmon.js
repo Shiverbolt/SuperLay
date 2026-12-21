@@ -36,6 +36,7 @@ class PresentMon extends EventEmitter {
     this.useOptional = true;
     this.cadence = new Map();    // pid -> { votes: [], multiplier }
     this.graphCursor = new Map();
+    this.ftSource = new Map();   // pid -> 'present' | 'display', as last chosen by stats()
     this.fgHold = new Map();     // pid -> last FG-on decision, for hysteresis
   }
 
@@ -304,7 +305,7 @@ class PresentMon extends EventEmitter {
     const hold = this.fgHold.get(pid);
     if (multiplier > 1.25) {
       this.fgHold.set(pid, { at: now, multiplier, source, name: fgName });
-    } else if (hold && now - hold.at < 1000 && multiplierSetting !== 'off' && displayedFps > 0) {
+    } else if (hold && now - hold.at < (fgHint?.loaded ? 2500 : 1000) && multiplierSetting !== 'off' && displayedFps > 0) {
       ({ multiplier, source } = hold);
       fgName = fgName || hold.name;
       renderedFps = displayedFps / multiplier;
@@ -320,6 +321,7 @@ class PresentMon extends EventEmitter {
     // Driver frame gen (AFMF) never passes through the game's presents, so it always uses display times.
     const ftSource = frametimeSource === 'present' && genN === 0 ? 'present' : (anyDisplay ? 'display' : 'present');
     const ftOf = (r) => (ftSource === 'present' ? r.between : r.display);
+    this.ftSource.set(pid, ftSource);
     const lowFrom = now - lowWindowSec * 1000;
     const times = [];
     for (let i = rows.length - 1; i >= 0 && rows[i].t > lowFrom; i--) {
@@ -374,9 +376,12 @@ class PresentMon extends EventEmitter {
    * near-free (Wuthering Waves: ~3.2 ms vs ~6.6 ms), so instead of demanding a big ratio we look for the
    * strict heavy/light rhythm, which ordinary rendering doesn't produce. Multiplier = N + 1.
    * gpu: per-present GPU busy times in chronological order.
+   * Returns N + 1 for frame gen, 1 when the frames clearly have no heavy/light split (FG off), and 0 when it
+   * can't tell (too few frames, or a split with a broken rhythm: a hitch or a dropped frame looks like this).
+   * keep: the multiplier currently shown; its rhythm only has to hold for most frames to stay on.
    */
-  static cadenceVote(gpu, { minRatio = 1.5, minShare = 0.8 } = {}) {
-    if (gpu.length < 24) return 1;
+  static cadenceVote(gpu, { minRatio = 1.5, minShare = 0.8, keep = 1 } = {}) {
+    if (gpu.length < 24) return 0;
     // Split light/heavy at the threshold that best separates the two groups (Otsu).
     const s = gpu.slice().sort((a, b) => a - b);
     const total = s.reduce((a, b) => a + b, 0);
@@ -395,11 +400,46 @@ class PresentMon extends EventEmitter {
     for (const v of gpu) {
       if (v >= best.thr) { if (started) runs.push(run); run = 0; started = true; } else run++;
     }
-    if (runs.length < 8) return 1;
+    if (runs.length < 8) return 0;
     const counts = {};
     for (const r of runs) counts[r] = (counts[r] || 0) + 1;
     const [k, n] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0].map(Number);
-    return k >= 1 && k <= 3 && n / runs.length >= minShare ? k + 1 : 1;
+    if (k < 1 || k > 3) return 0;
+    const share = n / runs.length;
+    if (share >= minShare || (k + 1 === keep && share >= 0.55)) return k + 1;
+    return 0;
+  }
+
+  /**
+   * The same rhythm, found by autocorrelation instead of a heavy/light threshold. Real frames vary too much
+   * for every pair to split cleanly (Wuthering Waves with FSR 3 FG: generated 2.5 ms, real 3-6 ms, so the
+   * threshold vote rarely passed), but over a second the series still repeats every N+1 frames: lag-1
+   * correlation ≈ -0.75 with 2× FG, against -0.15..+0.4 for ordinary rendering at the same frame rate.
+   * Returns the period (= multiplier), 1 when there is clearly none, 0 when unsure.
+   */
+  static periodVote(xs) {
+    const n = xs.length;
+    if (n < 60) return 0;
+    const m = xs.reduce((a, b) => a + b, 0) / n;
+    let den = 0;
+    for (const x of xs) den += (x - m) ** 2;
+    if (den <= 1e-9 * n) return 0;   // flat: nothing to read
+    const ac = [1];
+    for (let lag = 1; lag <= 4; lag++) {
+      let s = 0;
+      for (let i = 0; i + lag < n; i++) s += (xs[i] - m) * (xs[i + lag] - m);
+      ac.push(s / den);
+    }
+    let best = 0, bestScore = -Infinity;
+    for (let p = 2; p <= 4; p++) {
+      let off = 0;
+      for (let l = 1; l < p; l++) off += ac[l];
+      const score = ac[p] - off / (p - 1);
+      if (score > bestScore + 0.05) { best = p; bestScore = score; }   // ties go to the shorter period
+    }
+    if (ac[best] >= 0.3 && bestScore >= 0.8) return best;
+    if (bestScore < 0.4 && ac[1] > -0.35) return 1;
+    return 0;
   }
 
   /**
@@ -411,14 +451,38 @@ class PresentMon extends EventEmitter {
   cadenceMultiplier(pid, series) {
     let st = this.cadence.get(pid);
     if (!st) { st = { votes: [], value: 1 }; this.cadence.set(pid, st); }
-    const vote = [
-      PresentMon.cadenceVote(series.busy),
-      PresentMon.cadenceVote(series.wait, { minRatio: 3, minShare: 0.9 }),
-    ].find((v) => v > 1) || 1;
+    const votes = [
+      PresentMon.periodVote(series.busy),
+      PresentMon.cadenceVote(series.busy, { keep: st.value }),
+      PresentMon.cadenceVote(series.wait, { minRatio: 3, minShare: 0.9, keep: st.value }),
+    ];
+    // FG if either signal shows the rhythm; "off" only if both are sure there is none. Unsure windows
+    // (a stutter, a loading hitch, frame drops below a cap) leave the current answer alone: that was
+    // what made the badge blink off in Wuthering Waves whenever a frame was late.
+    const vote = votes.find((v) => v > 1) || (votes.includes(0) ? 0 : 1);
+    if (!vote) return st.value;
     st.votes.push(vote);
     if (st.votes.length > 4) st.votes.shift();
     if (st.votes.filter((v) => v === vote).length >= 3) st.value = vote;
     return st.value;
+  }
+
+  /** New graph samples since the last call ([t, ms] pairs), so the overlay can be fed more often than stats(). */
+  graphFrames(pid) {
+    const ch = this.mainChain(pid);
+    if (!ch || !ch.rows.length) return null;
+    const rows = ch.rows;
+    const src = this.ftSource.get(pid) || 'present';
+    const since = this.graphCursor.get(pid) ?? this.now - 2000;
+    const frames = [];
+    for (let i = rows.length - 1; i >= 0 && rows[i].t > since; i--) {
+      const r = rows[i];
+      const v = src === 'present' ? r.between : r.display;
+      if (v !== null && v > 0) frames.push([r.t, +v.toFixed(2)]);
+    }
+    frames.reverse();
+    this.graphCursor.set(pid, this.now);
+    return { frames, now: this.now };
   }
 
   resetGraph(pid) { this.graphCursor.delete(pid); this.fgHold.delete(pid); }
