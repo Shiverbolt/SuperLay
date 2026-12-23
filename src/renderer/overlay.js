@@ -15,6 +15,13 @@
   const LABEL = Object.fromEntries(P.FNS.map((f) => [f.id, f.label]));
   const cells = new Map([...pool.querySelectorAll('.cell')].map((el) => [el.dataset.fn, el]));
   const cellEl = (fn) => cells.get(fn);
+  for (const el of cells.values()) {
+    const h = document.createElement('span');
+    h.className = 'rsz'; h.title = 'Drag to resize this part (double-click: normal size)';
+    el.appendChild(h);
+  }
+  // Edited together with the panels: each part's size, where new parts go, and what the Pill preset hid.
+  let sizes = {}, style = 'connected', lastFns = null;
 
   // ------------------------------------------------------------ smooth numbers
   // Numbers show the latest value as is, like RTSS: no easing (counting up and down through in-between values
@@ -74,7 +81,7 @@
 
   function drawGraph(dt) {
     if (!fnOn('graph') || !document.body.classList.contains('shown')) return;
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = (window.devicePixelRatio || 1) * scale() * P.sizeOf(sizes, 'graph');   // sharp at any size
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
@@ -220,13 +227,19 @@
       el.classList.toggle('solo', p.fns.length === 1);
       el.style.setProperty('--n', n);
       el.style.transform = `scale(${scale()})`;
-      for (const fn of p.fns) el.appendChild(cellEl(fn));
+      for (const fn of p.fns) { el.appendChild(cellEl(fn)); applySize(fn); }
       el.querySelector('.tab').textContent = p.fns.length === 1 ? LABEL[p.fns[0]] : `${LABEL[p.fns[0]]} +${p.fns.length - 1}`;
     });
     for (const [id, el] of panelEls) if (!live.has(id)) { ro.unobserve(el); el.remove(); panelEls.delete(id); }
     refreshEmpty();
     syncEditBar();
     queueLayout();
+  }
+
+  function applySize(fn) {
+    const z = P.sizeOf(sizes, fn), el = cellEl(fn);
+    el.style.zoom = z === 1 ? '' : z;
+    el.style.setProperty('--z', z);
   }
 
   // A cell with nothing to show (no music playing, no cap…) hides outside arrange mode; so does a panel of them.
@@ -292,21 +305,33 @@
       if (p.pos) place(p, el, { ...fromPos(p.pos, w, h, W, H), w, h });
       else flow.push({ p, el, w, h });
     }
-    // Panels not placed by hand line up from the chosen corner, in a row or a column.
-    const total = flow.reduce((a, f) => a + (col ? f.h : f.w), 0) + gap * Math.max(0, flow.length - 1);
-    let run = 0;
+    // Panels not placed by hand line up from the chosen corner, in a row or a column, and wrap at the screen edge.
+    const lines = [];
+    const room = col ? H - 2 * my : W - 2 * mx;
     for (const f of flow) {
-      let left, top;
-      if (col) {
-        left = hx === 'left' ? mx : hx === 'right' ? W - mx - f.w : (W - f.w) / 2;
-        top = vy === 'top' ? my + run : H - my - run - f.h;
-        run += f.h + gap;
-      } else {
-        left = hx === 'left' ? mx + run : hx === 'right' ? W - mx - run - f.w : (W - total) / 2 + run;
-        top = vy === 'top' ? my : H - my - f.h;
-        run += f.w + gap;
+      const len = col ? f.h : f.w, thick = col ? f.w : f.h;
+      let line = lines[lines.length - 1];
+      if (!line || line.len + gap + len > room) { line = { items: [], len: -gap, thick: 0 }; lines.push(line); }
+      line.items.push(f); line.len += gap + len; line.thick = Math.max(line.thick, thick);
+    }
+    const thickAll = lines.reduce((t, l) => t + l.thick, 0) + gap * Math.max(0, lines.length - 1);
+    let off = 0;
+    for (const l of lines) {
+      let run = 0;
+      for (const f of l.items) {
+        let left, top;
+        if (col) {
+          left = hx === 'left' ? mx + off : hx === 'right' ? W - mx - off - f.w : (W - thickAll) / 2 + off + (l.thick - f.w) / 2;
+          top = vy === 'top' ? my + run : H - my - run - f.h;
+          run += f.h + gap;
+        } else {
+          left = hx === 'left' ? mx + run : hx === 'right' ? W - mx - run - f.w : (W - l.len) / 2 + run;
+          top = vy === 'top' ? my + off : H - my - off - f.h;
+          run += f.w + gap;
+        }
+        place(f.p, f.el, { left, top, w: f.w, h: f.h });
       }
-      place(f.p, f.el, { left, top, w: f.w, h: f.h });
+      off += l.thick + gap;
     }
   }
   function place(p, el, r) {
@@ -359,7 +384,10 @@
     }
     setEmpty('game', !name);
     // The settings preview saves every change, so it takes the echo; arrange mode keeps its unsaved layout.
-    if (!editing || (embedded && !drag)) panels = P.normalize(O.panels);
+    if (!editing || (embedded && !drag)) {
+      panels = P.normalize(O.panels);
+      sizes = { ...(O.sizes || {}) }; style = O.style; lastFns = O.lastFns || null;
+    }
     fitEmbedded();
     renderPanels();
     if (c.demo || embedded) startDemo(); else stopDemo();
@@ -375,6 +403,7 @@
     document.body.style.setProperty('--sh', `${H}px`);
     stageK = Math.min(window.innerWidth / W, window.innerHeight / H);
     const ox = (window.innerWidth - W * stageK) / 2, oy = (window.innerHeight - H * stageK) / 2;
+    document.body.style.setProperty('--ik', Math.min(2.2, 1 / stageK));   // keeps the resize handle grabbable
     screenEl.style.transform = `translate(${ox}px, ${oy}px) scale(${stageK})`;
   }
 
@@ -539,18 +568,25 @@
   }
 
   // ------------------------------------------------------------ arrange mode
+  $('ebStyle').innerHTML = P.PRESETS.map((p) => `<button data-preset="${p.id}" title="${p.desc}">${p.label}</button>`).join('');
   function syncEditBar() {
-    const style = panels.length === 1 && panels[0].fns.length > 1 ? 'connected' : panels.every((p) => p.fns.length === 1) ? 'separate' : '';
-    document.querySelectorAll('#ebStyle [data-style]').forEach((b) => b.classList.toggle('on', b.dataset.style === style));
+    const now = P.presetOf(panels);
+    document.querySelectorAll('#ebStyle [data-preset]').forEach((b) => b.classList.toggle('on', b.dataset.preset === now));
   }
   $('ebStyle').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-style]');
-    if (b) setStyle(b.dataset.style);
-  });
-  function setStyle(style) {
-    panels = style === 'connected' ? P.connect(panels) : P.separate(panels);
+    const b = e.target.closest('[data-preset]');
+    if (!b) return;
+    ({ panels, lastFns, style } = P.applyPreset(b.dataset.preset, panels, lastFns));
+    select(null);
     renderPanels();
-    changed({ style });
+    changed();
+  });
+  function setSize(fn, v) {
+    const z = P.clampSize(v);
+    if (z === P.sizeOf(sizes, fn)) return;
+    sizes = { ...sizes, [fn]: z };
+    applySize(fn);
+    queueLayout();
   }
   function rotate(id) {
     const p = panels.find((x) => x.id === id);
@@ -573,27 +609,30 @@
     if (on === editing) return;
     editing = on;
     document.body.classList.toggle('editing', on);
-    if (on) editSnapshot = JSON.stringify(panels);
+    if (on) editSnapshot = JSON.stringify({ panels, sizes, style, lastFns });
     select(null);
     $('guides').innerHTML = '';
     refreshEmpty();
   }
-  function select(id) {
+  let selectedFn = null;                 // the part the resize handle and the + / - keys act on
+  function select(id, fn = null) {
     selected = id;
+    selectedFn = fn;
+    for (const [f, el] of cells) el.classList.toggle('selc', f === fn);
     for (const [pid, el] of panelEls) el.classList.toggle('sel', pid === id);
   }
   function endEdit(save) {
-    if (!save && editSnapshot) { panels = JSON.parse(editSnapshot); renderPanels(); }
-    const out = panels;
+    if (!save && editSnapshot) { ({ panels, sizes, style, lastFns } = JSON.parse(editSnapshot)); renderPanels(); }
+    const out = { panels, sizes, style, lastFns };
     setEditing(false);
     if (api) api.endEdit(save ? out : null);
   }
   // In the settings preview every change is saved as it happens.
-  function changed(extra) { if (embedded && editing) window.parent.postMessage({ type: 'panels', panels, ...(extra || {}) }, '*'); }
+  function changed() { if (embedded && editing) window.parent.postMessage({ type: 'panels', panels, sizes, style, lastFns }, '*'); }
 
-  // Dragging. On a panel's tab: moves the panel. On a cell: a panel of one moves; a part of a bigger panel is
-  // pulled out into a panel of its own, which follows the pointer. Dropped on another panel, it joins it there.
-  const SNAP = 9, START = 5;
+  // Dragging moves the whole panel. To pull one part out, press and hold it until it lifts (or hold Ctrl) and
+  // then drag: it becomes a panel of its own. Dropped on another panel, what you drag joins it there.
+  const SNAP = 9, START = 5, HOLD_MS = 380;
   let drag = null;
   function toScreen(e) {
     if (!embedded) return { x: e.clientX, y: e.clientY };
@@ -602,18 +641,33 @@
   }
   screenEl.addEventListener('pointerdown', (e) => {
     if (!editing || e.button !== 0) return;
+    if (e.target.closest('.editbar')) return;
     const pel = e.target.closest('.panel');
-    select(pel ? pel.dataset.panel : null);
+    const fn = e.target.closest('.cell')?.dataset.fn || null;
+    select(pel ? pel.dataset.panel : null, fn);
     if (!pel) return;
-    const cell = e.target.closest('.cell');
     const p = toScreen(e);
-    drag = { pid: pel.dataset.panel, fn: e.target.closest('.tab') ? null : cell?.dataset.fn || null, sx: p.x, sy: p.y, started: false, pointer: e.pointerId };
+    drag = { pid: pel.dataset.panel, fn, sx: p.x, sy: p.y, started: false, pointer: e.pointerId, pull: false };
+    if (fn && e.target.closest('.rsz')) {
+      const r = cellEl(fn).getBoundingClientRect(), k = embedded ? stageK : 1;
+      drag.resize = { w: r.width / k, h: r.height / k, from: P.sizeOf(sizes, fn) };
+      pel.classList.add('resizing');
+    } else if (fn && panels.find((x) => x.id === drag.pid)?.fns.length > 1) {
+      if (e.ctrlKey) lift(drag); else { const d = drag; d.hold = setTimeout(() => { if (drag === d && !d.started) lift(d); }, HOLD_MS); }
+    }
     screenEl.setPointerCapture(e.pointerId);
     e.preventDefault();
   });
+  function lift(d) { d.pull = true; cellEl(d.fn).classList.add('lifted'); }
   screenEl.addEventListener('pointermove', (e) => {
     if (!drag) return;
     const p = toScreen(e);
+    if (drag.resize) {
+      // how far the pointer went along the part's diagonal, as a share of its size when the drag began
+      const { w, h, from } = drag.resize;
+      setSize(drag.fn, from * (1 + ((p.x - drag.sx) * w + (p.y - drag.sy) * h) / (w * w + h * h)));
+      return;
+    }
     if (!drag.started) {
       if (Math.hypot(p.x - drag.sx, p.y - drag.sy) < START / (embedded ? stageK : 1)) return;
       startDrag(p);
@@ -630,8 +684,8 @@
   });
   function startDrag(p) {
     drag.started = true;
-    const src = panels.find((x) => x.id === drag.pid);
-    if (drag.fn && src && src.fns.length > 1) {
+    clearTimeout(drag.hold);
+    if (drag.pull) {
       // pull this part out: it becomes its own panel right where it sits now
       const cr = cellEl(drag.fn).getBoundingClientRect(), sr = screenEl.getBoundingClientRect();
       const k = embedded ? stageK : 1;
@@ -649,7 +703,8 @@
     }
     drag.el = panelEls.get(drag.pid);
     drag.el.classList.add('dragging');
-    select(drag.pid);
+    drag.single = panels.find((x) => x.id === drag.pid).fns.length === 1;
+    select(drag.pid, drag.single ? drag.fn : null);
   }
   // The panel the dragged one would join, and where: the pointer is over it, or the dragged panel touches its
   // side (its end, along the panel's direction), so pushing a split-off part back against the bar rejoins it.
@@ -664,6 +719,7 @@
       const over = p.x >= r.left && p.x <= r.left + r.w && p.y >= r.top && p.y <= r.top + r.h;
       let dist = 0;
       if (!over) {
+        if (!drag.single) continue;   // a group only joins when dropped right on a panel, not by passing near one
         // gap along the panel's axis, overlap across it
         const gap = col ? Math.max(r.top - (box.top + box.h), box.top - (r.top + r.h)) : Math.max(r.left - (box.left + box.w), box.left - (r.left + r.w));
         const cross = col ? Math.min(r.left + r.w, box.left + box.w) - Math.max(r.left, box.left) : Math.min(r.top + r.h, box.top + box.h) - Math.max(r.top, box.top);
@@ -705,9 +761,13 @@
     if (!drag) return;
     const d = drag;
     drag = null;
+    clearTimeout(d.hold);
+    if (d.fn) cellEl(d.fn).classList.remove('lifted');
+    panelEls.get(d.pid)?.classList.remove('resizing');
     try { screenEl.releasePointerCapture(d.pointer); } catch {}
     $('guides').innerHTML = '';
     showDrop(null);
+    if (d.resize) { if (P.sizeOf(sizes, d.fn) !== d.resize.from) changed(); return; }
     if (!d.started) return;
     d.el.classList.remove('dragging');
     if (d.target) {
@@ -723,6 +783,7 @@
   screenEl.addEventListener('pointercancel', finishDrag);
   screenEl.addEventListener('dblclick', (e) => {
     const pel = editing && e.target.closest('.panel');
+    if (pel && e.target.closest('.rsz')) { setSize(e.target.closest('.cell').dataset.fn, 1); changed(); return; }
     if (pel) rotate(pel.dataset.panel);
   });
 
@@ -761,6 +822,10 @@
       queueLayout(); e.preventDefault();
     }
     if (e.key.toLowerCase() === 'r') rotate(selected);
+    if (selectedFn && ['+', '=', '-', '0'].includes(e.key)) {
+      setSize(selectedFn, e.key === '0' ? 1 : P.sizeOf(sizes, selectedFn) + (e.key === '-' ? -0.05 : 0.05));
+      e.preventDefault();
+    }
   });
 
   // ------------------------------------------------------------ demo data (settings preview, arrange mode)
@@ -832,8 +897,6 @@
       if (e.source !== window.parent || !e.data) return;
       if (e.data.type === 'config') { applyConfig(e.data.config); setVisible(true); }
       if (e.data.type === 'edit') setEditing(!!e.data.on);
-      if (e.data.type === 'reset') resetPositions();
-      if (e.data.type === 'style') setStyle(e.data.style);
     });
     setVisible(true);
   }

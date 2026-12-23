@@ -74,11 +74,75 @@
     return enabled(panels).map((f, i) => ({ id: i === 0 ? panels[0].id : newId(), fns: [f], dir: 'row', pos: null }));
   }
 
+  // ---- preset arrangements. They rearrange what is switched on; only Pill hides parts.
+  const PRESETS = [
+    { id: 'bar', label: 'Bar', desc: 'Everything in one row' },
+    { id: 'card', label: 'Card', desc: 'Everything in one column' },
+    { id: 'pill', label: 'Pill', desc: 'Just FPS and the frame cap' },
+    { id: 'corners', label: 'Corners', desc: 'Frames, hardware, game and music each in a corner' },
+    { id: 'separate', label: 'Separate tiles', desc: 'Every function in a tile of its own' },
+  ];
+  const PILL = ['fps', 'cap'];
+  const CORNERS = [
+    { fns: ['fps', 'graph', 'frametime', 'low1', 'latency', 'pacing'], dir: 'row', pos: { ax: 'l', ay: 't', x: 12, y: 12 } },
+    { fns: ['gpuLoad', 'gpuTemp', 'gpuClock', 'vram', 'cpuLoad', 'ram', 'upscaler', 'fgname', 'cap'], dir: 'column', pos: { ax: 'r', ay: 't', x: 12, y: 12 } },
+    { fns: ['game', 'clock'], dir: 'row', pos: { ax: 'l', ay: 'b', x: 12, y: 12 } },
+    { fns: ['music'], dir: 'row', pos: { ax: 'r', ay: 'b', x: 12, y: 12 } },
+  ];
+
+  /** Which preset the panels currently match, wherever they are placed; '' for a layout of your own. */
+  function presetOf(panels) {
+    if (!panels.length) return '';
+    if (panels.length === 1) {
+      const p = panels[0];
+      if (p.fns.includes('fps') && p.fns.every((f) => PILL.includes(f))) return 'pill';
+      return p.dir === 'column' ? 'card' : 'bar';
+    }
+    if (panels.every((p) => p.fns.length === 1)) return 'separate';
+    const corner = (p) => CORNERS.findIndex((c) => c.dir === p.dir && p.fns.every((f) => c.fns.includes(f)));
+    const at = panels.map(corner);
+    return at.every((i) => i >= 0) && new Set(at).size === at.length ? 'corners' : '';
+  }
+
+  /**
+   * Arrange the panels as a preset. Pill hides most parts, so it also returns what was on (lastFns);
+   * pass that back in and the next preset brings those parts back. Returns { panels, lastFns, style }.
+   */
+  function applyPreset(name, panels, lastFns) {
+    const from = presetOf(panels);
+    const cur = enabled(panels);
+    const kept = Array.isArray(lastFns) ? lastFns.filter((f) => ORDER[f] !== undefined) : [];
+    const fns = [...new Set([...kept, ...cur])];
+    // one panel stays where it was, unless the old place belonged to a spread-out preset
+    const pos = from === 'corners' || from === 'separate' ? null : validPos(panels[0]?.pos);
+    const one = (list, dir) => (list.length ? [{ id: panels[0]?.id || newId(), fns: list, dir, pos }] : []);
+    if (name === 'pill') return { panels: one(PILL.slice(), 'row'), lastFns: from === 'pill' && kept.length ? kept : fns, style: 'connected' };
+    let next;
+    if (name === 'separate') next = fns.map((f) => ({ id: newId(), fns: [f], dir: 'row', pos: null }));
+    else if (name === 'corners') {
+      next = CORNERS.map((c) => ({ id: newId(), fns: c.fns.filter((f) => fns.includes(f)), dir: c.dir, pos: { ...c.pos } })).filter((p) => p.fns.length);
+    } else next = one(fns, name === 'card' ? 'column' : 'row');
+    return { panels: next, lastFns: null, style: name === 'separate' ? 'separate' : 'connected' };
+  }
+
+  // ---- size of each function, on top of the overall scale: { fnId: 0.6..2.5 }, 1 is left out
+  const SIZE_MIN = 0.6, SIZE_MAX = 2.5;
+  const clampSize = (v) => Math.round(Math.max(SIZE_MIN, Math.min(SIZE_MAX, Number(v) || 1)) * 20) / 20;
+  const sizeOf = (sizes, fn) => clampSize(sizes?.[fn] ?? 1);
+
   /** Switch one function on or off. On: joins the main panel when connected, else becomes its own tile. */
   function setFn(panels, id, on, style) {
     let out = normalize(panels);
     if (on === isOn(out, id) || ORDER[id] === undefined) return out;
     if (!on) return normalize(out.map((p) => ({ ...p, fns: p.fns.filter((f) => f !== id) })));
+    const c = style !== 'separate' && presetOf(out) === 'corners' && CORNERS.find((x) => x.fns.includes(id));
+    if (c) {
+      // Corners: it goes where its kind already is, or opens that corner
+      const p = out.find((x) => x.fns.some((f) => c.fns.includes(f)));
+      if (p) p.fns = c.fns.filter((f) => f === id || p.fns.includes(f));
+      else out.push({ id: newId(), fns: [id], dir: c.dir, pos: { ...c.pos } });
+      return out;
+    }
     if (style !== 'separate' && out.length) {
       // Insert in catalogue order, so FPS stays first and extras stay last.
       const main = out[0];
@@ -148,5 +212,6 @@
     return normalize([{ id: 'main', fns, dir: layout === 'card' ? 'column' : 'row', pos: null }]);
   }
 
-  return { FNS, IDS, DEFAULT_PANELS, normalize, enabled, isOn, connect, separate, setFn, detach, merge, fromTiles, fromLayout, validPos };
+  return { FNS, IDS, DEFAULT_PANELS, normalize, enabled, isOn, connect, separate, setFn, detach, merge, fromTiles, fromLayout, validPos,
+    PRESETS, presetOf, applyPreset, SIZE_MIN, SIZE_MAX, clampSize, sizeOf };
 }));

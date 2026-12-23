@@ -8,5 +8,5 @@ contextBridge.exposeInMainWorld('superlay', {
   onVisible: (fn) => ipcRenderer.on('overlay:visible', (_e, v) => fn(v)),
   onMedia: (fn) => ipcRenderer.on('overlay:media', (_e, m) => fn(m)),
   onEdit: (fn) => ipcRenderer.on('overlay:edit', (_e, on) => fn(on)),
-  endEdit: (tiles) => ipcRenderer.send('overlay:endEdit', tiles),
+  endEdit: (edit) => ipcRenderer.send('overlay:endEdit', edit) // { panels, sizes, style, lastFns } or null to cancel,
 });

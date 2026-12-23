@@ -19,6 +19,8 @@ const DEFAULTS = {
     // by hand in arrange mode: { ax: l|c|r, ay: t|b, x, y } measured from that side of the screen.
     panels: Panels.DEFAULT_PANELS(),
     style: 'connected',        // connected | separate: where a function goes when you switch it on
+    sizes: {},                 // size of single functions on top of scale: { fps: 1.5 }
+    lastFns: null,             // what was on before the Pill preset hid it
     flow: 'row',               // row | column: how unplaced panels line up
     position: 'top-left',      // corner (or top-center) unplaced panels start from
     offsetX: 12,

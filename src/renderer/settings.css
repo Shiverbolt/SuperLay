@@ -417,7 +417,8 @@ select option { background: #1b1b22; color: var(--text); }
 .screen-stage .stage-bg { inset: -20px; }
 #tilePreview { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .te-bar { display: flex; align-items: center; gap: 8px; }
-.te-hint { margin-right: auto; font-size: 12px; }
+.te-bar .btn { flex: none; white-space: nowrap; }
+.te-hint { margin-right: auto; font-size: 12px; line-height: 1.45; }
 .te-hint b { color: var(--text); font-weight: 600; }
 .tile-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
 .tp { position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; cursor: pointer;
@@ -457,6 +458,14 @@ select option { background: #1b1b22; color: var(--text); }
 .fn-txt { display: flex; flex-direction: column; min-width: 0; margin-right: auto; }
 .fn-txt b { font-weight: 600; font-size: 13px; }
 .fn-txt small { color: var(--muted); font-size: 11px; line-height: 1.3; }
+/* size stepper, shown while the function is on */
+.fn-size { display: none; align-items: center; gap: 2px; margin-top: 5px; }
+.fn.on .fn-size { display: inline-flex; }
+.fn-size button { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; font: 600 13px/1 inherit; color: var(--text); background: rgba(255, 255, 255, .08); cursor: pointer; }
+.fn-size button:hover { background: rgba(255, 255, 255, .16); }
+.fn-size button:disabled { opacity: .35; cursor: default; }
+.fn-size output { min-width: 42px; text-align: center; font-size: 11px; color: var(--muted); cursor: pointer; font-variant-numeric: tabular-nums; }
+.style-pick { flex-wrap: wrap; }
 .mg-note { margin-top: 10px; }
 
 /* centre the page in wide windows */

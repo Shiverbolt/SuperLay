@@ -690,8 +690,11 @@ function diagnostics() {
 }
 
 function setupIpc() {
-  ipcMain.on('overlay:endEdit', (_e, panels) => {
-    if (Array.isArray(panels)) settings.set({ overlay: { panels: Panels.normalize(panels) } });
+  ipcMain.on('overlay:endEdit', (_e, edit) => {
+    if (Array.isArray(edit?.panels)) {
+      const { sizes, style, lastFns } = edit;
+      settings.set({ overlay: { panels: Panels.normalize(edit.panels), sizes: sizes || {}, style: style === 'separate' ? 'separate' : 'connected', lastFns: lastFns || null } });
+    }
     setEditing(false);
   });
   ipcMain.handle('tiles:edit', (_e, on) => { setEditing(!!on); return state.editing; });
@@ -765,8 +768,9 @@ async function captureShots(dir) {
   // Shots use the expanded sidebar whatever you prefer; it's put back at the end.
   const navWas = !!settings.get().ui?.navCollapsed;
   if (navWas) { await wc.executeJavaScript(`document.querySelector('#navCollapse').click()`); await wait(600); }
-  // The README shows the Games page: only games with real cover art, not whatever odd exes ran on this PC.
-  await wc.executeJavaScript(`(() => { const strip = () => document.querySelectorAll('#games .game').forEach((g) => { if (/App icon|no art/i.test(g.textContent)) g.remove(); }); new MutationObserver(strip).observe(document.getElementById('games'), { childList: true, subtree: true }); strip(); return 1; })()`);
+  // The README shows the Games and OptiScaler pages: only games with real cover art / from Steam, not whatever
+  // odd exes ran on this PC.
+  await wc.executeJavaScript(`(() => { const strip = () => document.querySelectorAll('#games .game').forEach((g) => { if (/App icon|no art/i.test(g.textContent)) g.remove(); }) || document.querySelectorAll('#optiGames .og').forEach((g) => { if (!/\\bSteam\\b/i.test(g.textContent)) g.remove(); }); for (const id of ['games', 'optiGames']) new MutationObserver(strip).observe(document.getElementById(id), { childList: true, subtree: true }); strip(); return 1; })()`);
   // Diagnostics is left out on purpose: it shows local paths and running processes.
   for (const page of ['home', 'overlay', 'metrics', 'themes', 'framegen', 'limiter', 'optiscaler', 'components', 'games']) {
     await wc.executeJavaScript(`document.querySelector('#nav [data-page="${page}"]').click()`);
@@ -783,7 +787,7 @@ async function captureShots(dir) {
   const crop = async (name, rect) => fs.writeFileSync(path.join(dir, `${name}.png`), (await overlayWin.webContents.capturePage(rect)).toPNG());
   state.demo = true;
   const bar = Panels.DEFAULT_PANELS();
-  settings.set({ overlay: { panels: bar, position: 'top-left', flow: 'row' } });
+  settings.set({ overlay: { panels: bar, position: 'top-left', flow: 'row', scale: DEFAULTS.overlay.scale, opacity: DEFAULTS.overlay.opacity, glass: true, sizes: Object.fromEntries(Panels.IDS.map((id) => [id, 1])) } });
   await wait(3500);
   await crop('overlay-bar', { x: 0, y: 0, width: 1280, height: 90 });
   settings.set({ overlay: { panels: Panels.separate(bar) } });

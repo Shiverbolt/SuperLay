@@ -5,9 +5,15 @@ A glassy, minimal performance overlay for Windows games. Keep it as one connecte
 ![SuperLay 2.0 over Wuthering Waves with FSR 3 frame generation](docs/screenshots/ingame-wuwa.jpg)
 <sub>Live over Wuthering Waves at ~270 fps with FSR 3 frame generation: one connected bar, with the FPS part dragged to the end.</sub>
 
+## What's new in 2.1
+
+- **Presets.** Bar, Card, Pill, Corners or Separate tiles in one click, then adjust from there.
+- **Move whole panels.** Drag anywhere on a panel to move it; hold a part until it lifts to pull it out.
+- **A size for every part.** Make the FPS big and the rest small: drag a part's corner handle, or use the buttons in settings.
+
 ## What's new in 2.0
 
-- **Connected, separate, or both.** Every function is its own part. Keep them in one bar, give each its own tile, or drag a part out of the bar to split it off and push it back to rejoin. Arrange it all over the game itself with **Alt+Shift+E**.
+- **Connected, separate, or both.** Every function is its own part. Keep them in one bar, give each its own tile, or pull a part out of the bar to split it off and push it back to rejoin. Arrange it all over the game itself with **Alt+Shift+E**.
 - **Glass.** Frosted panels with a light edge, Windows 11 acrylic in the settings window, and animations throughout: page transitions, a sliding nav highlight, panels that fade in.
 - **A smoother graph.** The frame-time graph redraws every display frame with a scale that doesn't pump, and stutter spikes stand out.
 - **Steady numbers.** Values snap to the real reading on a steady tick, like RTSS, instead of counting up and down.
@@ -23,7 +29,7 @@ A glassy, minimal performance overlay for Windows games. Keep it as one connecte
 
 ![A mix placed around the screen: FPS and graph top left, clock top centre, a GPU/CPU column top right, game and music at the bottom](docs/screenshots/overlay-mixed.png)
 
-| Overlay & tiles: connected or separate, drag parts anywhere | Collapsible icon sidebar |
+| Overlay & tiles: presets, drag and resize | Collapsible icon sidebar |
 |---|---|
 | ![Overlay settings with the layout editor](docs/screenshots/overlay.png) | ![Settings with the sidebar collapsed to icons](docs/screenshots/overlay-collapsed.png) |
 | **Frame gen and upscaling: every number shows its source** | **Per-game themes from cover art** |
@@ -37,11 +43,19 @@ Regenerate the screenshots with `npm run shots`.
 
 Every function is its own part: FPS (with the frame-gen multiplier and rendered rate), the frame-time graph, frame time, 1% low, PC latency, pacing, GPU load, GPU temperature, GPU clock, VRAM, CPU load, RAM, upscaler, frame-gen name, frame cap, clock, music and the game (cover, name, play time). Parts sit in glass panels, in a row or a column:
 
-- **Connected**: everything in one bar, like 1.x.
+- **Bar**: everything in one row. **Card**: everything in one column.
+- **Pill**: just FPS and the frame cap. Picking another preset brings the other parts back.
+- **Corners**: frames top left, hardware top right, game and clock bottom left, music bottom right.
 - **Separate tiles**: every part in a panel of its own.
-- **Anything in between**: in arrange mode, drag a part out of a panel to split it off, or drop it onto another panel to join it there.
 
-Switch parts on under **Settings → Overlay & tiles** and arrange them on the miniature screen there, or press **Alt+Shift+E** in game to arrange them over the game itself. Drag a panel by its tab to move it; it snaps to the screen edges, the centre line and other panels (hold **Alt** to place freely). Double-click a panel (or press **R**) to turn it between a row and a column; arrow keys nudge, **Enter** or **Done** saves, **Esc** cancels. Panels you haven't placed line up from a corner. A part with nothing to show (no music playing, no cap set) hides itself, and so does a panel of them.
+These presets are starting points: switch parts on and set each one's size under **Settings → Overlay & tiles**, and arrange them on the miniature screen there, or press **Alt+Shift+E** in game to arrange them over the game itself.
+
+- **Move a panel**: drag it anywhere. It snaps to the screen edges, the centre line and other panels (hold **Alt** to place freely).
+- **Pull a part out**: press and hold it until it lifts, then drag (or **Ctrl**+drag). Drop it on a panel, or push it against the end, to join it there.
+- **Resize a part**: drag its corner handle (double-click the handle for normal size), or select it and press **+** / **-**.
+- **Row or column**: double-click a panel, or press **R**.
+
+Arrow keys nudge, **Enter** or **Done** saves, **Esc** cancels. Panels you haven't placed line up from a corner. A part with nothing to show (no music playing, no cap set) hides itself, and so does a panel of them.
 
 Settings from 1.x carry over: Bar becomes a connected row, Card a connected column, Pill just FPS and the cap.
 

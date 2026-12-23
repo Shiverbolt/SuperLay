@@ -699,6 +699,34 @@ test('panels: connect, separate, switch functions, pull one out and drop it back
   assert.deepStrictEqual(P.normalize([{ fns: ['fps', 'nope', 'fps'] }, { fns: [] }, null]).map((p) => p.fns), [['fps']]);
 });
 
+test('panels: presets rearrange what is on, Pill gives it back, Corners keeps its groups', () => {
+  const P = require('../src/renderer/panels');
+  const start = P.setFn(P.setFn(P.DEFAULT_PANELS(), 'clock', true), 'music', true);
+  const all = P.enabled(start).slice().sort();
+  let st = { panels: start, lastFns: null };
+  for (const name of ['card', 'corners', 'separate', 'pill', 'corners', 'pill', 'pill', 'bar']) {
+    st = P.applyPreset(name, st.panels, st.lastFns);
+    assert.strictEqual(P.presetOf(st.panels), name);
+    assert.deepStrictEqual(P.normalize(st.panels), st.panels);
+    if (name === 'pill') assert.deepStrictEqual(P.enabled(st.panels), ['fps', 'cap']);
+    else { assert.deepStrictEqual(P.enabled(st.panels).slice().sort(), all, name); assert.strictEqual(st.lastFns, null); }
+  }
+  // a bar placed by hand stays there as a card; a spread-out preset's corner isn't inherited
+  const pos = { ax: 'c', ay: 't', x: 0, y: 40 };
+  assert.deepStrictEqual(P.applyPreset('card', [{ ...start[0], pos }]).panels[0].pos, pos);
+  const corners = P.applyPreset('corners', start).panels;
+  assert.strictEqual(P.applyPreset('bar', corners).panels[0].pos, null);
+  // switching parts on in Corners: joins its kind, or opens the corner
+  const ram = P.setFn(corners, 'ram', true, 'connected');
+  assert.ok(ram.find((p) => p.fns.includes('gpuLoad')).fns.includes('ram'));
+  const noMusic = P.setFn(corners, 'music', false);
+  assert.strictEqual(P.setFn(noMusic, 'music', true, 'connected').length, corners.length);
+  // a layout of your own matches no preset
+  assert.strictEqual(P.presetOf(P.detach(start, 'vram', pos)[0]), '');
+  // sizes: 5% steps, within limits, junk is normal size
+  assert.deepStrictEqual([P.clampSize(1.23), P.clampSize(9), P.clampSize(0.1), P.sizeOf({ fps: 'x' }, 'fps'), P.sizeOf(null, 'fps')], [1.25, 2.5, 0.6, 1, 1]);
+});
+
 (async () => {
   for (const [name, fn] of asyncTests) { await fn(); passed++; console.log(`  ✓ ${name}`); }
   console.log(`\n${passed} passed`);

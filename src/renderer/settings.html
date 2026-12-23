@@ -63,33 +63,15 @@
       <!-- ================================================= overlay -->
       <section class="page" data-page="overlay">
         <h1>Overlay &amp; tiles</h1>
-        <p class="lead muted">Everything in one bar, every function as its own tile, or anything in between. Changes save as you go.</p>
-        <div class="layout-pick style-pick" id="stylePick">
-          <button data-style="connected" title="Every function in one glass bar">
-            <svg class="lp" viewBox="0 0 96 56" aria-hidden="true">
-              <rect class="lp-ov" x="6" y="6" width="84" height="12" rx="5"/>
-              <rect class="lp-acc" x="10" y="9.5" width="10" height="5" rx="1.5"/>
-              <polyline class="lp-ln" points="24,14 27,11.5 30,13 33,10.5 36,12.5 39,11.5"/>
-              <rect class="lp-dim" x="44" y="10.5" width="8" height="3" rx="1.5"/><rect class="lp-dim" x="56" y="10.5" width="8" height="3" rx="1.5"/>
-              <rect class="lp-dim" x="68" y="10.5" width="8" height="3" rx="1.5"/><rect class="lp-dim" x="79" y="10.5" width="7" height="3" rx="1.5"/>
-            </svg>Connected</button>
-          <button data-style="separate" title="Every function in a tile of its own">
-            <svg class="lp" viewBox="0 0 96 56" aria-hidden="true">
-              <rect class="lp-ov" x="6" y="6" width="17" height="12" rx="4"/><rect class="lp-acc" x="9" y="9.5" width="10" height="5" rx="1.5"/>
-              <rect class="lp-ov" x="26" y="6" width="19" height="12" rx="4"/><polyline class="lp-ln" points="29,14 32,11.5 35,13 38,10.5 42,12"/>
-              <rect class="lp-ov" x="48" y="6" width="13" height="12" rx="4"/><rect class="lp-dim" x="51" y="10.5" width="7" height="3" rx="1.5"/>
-              <rect class="lp-ov" x="72" y="6" width="18" height="12" rx="4"/><rect class="lp-dim" x="75" y="10.5" width="12" height="3" rx="1.5"/>
-              <rect class="lp-ov" x="6" y="38" width="22" height="12" rx="4"/><rect class="lp-dim" x="9" y="42.5" width="16" height="3" rx="1.5"/>
-              <rect class="lp-ov" x="70" y="38" width="20" height="12" rx="4"/><rect class="lp-dim" x="73" y="42.5" width="14" height="3" rx="1.5"/>
-            </svg>Separate tiles</button>
-        </div>
+        <p class="lead muted">Start from a preset, then move, split and resize the parts as you like. Changes save as you go.</p>
+        <div class="layout-pick style-pick" id="stylePick"></div>
         <div class="tile-editor">
           <div class="screen-stage" id="tileStage">
             <div class="stage-bg empty" id="tileStageBg"></div>
             <iframe id="tilePreview" src="overlay.html" title="Tile layout"></iframe>
           </div>
           <div class="te-bar">
-            <span class="muted te-hint"><b>Drag a part</b> out to split it off or onto a panel to join · <b>drag the tab</b> to move · <b>double-click</b>: row/column</span>
+            <span class="muted te-hint"><b>Drag</b> to move a panel · <b>hold a part, then drag</b> to pull it out · <b>corner handle</b> resizes a part · <b>double-click</b>: row/column</span>
             <button class="btn ghost" id="tilesReset">Reset positions</button>
             <button class="btn" id="tilesOnScreen" title="Arrange over your game or desktop (also Alt+Shift+E)">Arrange on screen</button>
           </div>

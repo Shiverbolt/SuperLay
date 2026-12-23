@@ -160,7 +160,8 @@
   $('#fnPick').innerHTML = GROUPS.map((g) => `
     <div class="fn-group"><div class="mg-title">${g}</div><div class="fn-grid">${P.FNS.filter((f) => f.group === g).map((f) => `
       <label class="fn" data-fnc="${f.id}" title="${esc(f.desc)}">
-        <span class="fn-txt"><b>${esc(f.label)}</b>${f.desc ? `<small>${esc(f.desc)}</small>` : ''}</span>
+        <span class="fn-txt"><b>${esc(f.label)}</b>${f.desc ? `<small>${esc(f.desc)}</small>` : ''}
+          <span class="fn-size" data-size="${f.id}"><button type="button" data-d="-1" aria-label="Smaller">−</button><output title="Click for normal size">100%</output><button type="button" data-d="1" aria-label="Larger">+</button></span></span>
         <input type="checkbox" data-fn-toggle="${f.id}"><i class="sw"></i>
       </label>`).join('')}</div></div>`).join('');
   const panelsOf = () => P.normalize(S.overlay.panels);
@@ -175,18 +176,46 @@
     if (!id) return;
     setPanels(P.setFn(panelsOf(), id, e.target.checked, S.overlay.style));
   });
-  $$('#stylePick [data-style]').forEach((b) => b.addEventListener('click', () => {
-    const style = b.dataset.style;
-    const cur = panelsOf();
-    setPanels(style === 'connected' ? P.connect(cur) : P.separate(cur), { style });
+  // preset thumbnails: glass boxes [x, y, w, h] on a 96x56 screen, with the FPS and a few lines in them
+  const box = (x, y, w, h) => `<rect class="lp-ov" x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/>`;
+  const acc = (x, y) => `<rect class="lp-acc" x="${x}" y="${y}" width="10" height="5" rx="1.5"/>`;
+  const dim = (x, y, w) => `<rect class="lp-dim" x="${x}" y="${y}" width="${w}" height="3" rx="1.5"/>`;
+  const THUMB = {
+    bar: box(6, 6, 84, 12) + acc(10, 9.5) + [24, 36, 48, 60, 72].map((x) => dim(x, 10.5, 8)).join(''),
+    card: box(6, 6, 28, 42) + acc(10, 10) + [20, 27, 34, 41].map((y) => dim(10, y, 20)).join(''),
+    pill: box(6, 6, 32, 12) + acc(10, 9.5) + dim(24, 10.5, 10),
+    corners: box(6, 6, 36, 12) + acc(10, 9.5) + dim(24, 10.5, 14) + box(68, 6, 22, 26) + [11, 18, 25].map((y) => dim(72, y, 14)).join('') + box(6, 38, 22, 12) + dim(10, 42.5, 14) + box(66, 38, 24, 12) + dim(70, 42.5, 16),
+    separate: box(6, 6, 17, 12) + acc(9, 9.5) + [26, 44, 62].map((x) => box(x, 6, 15, 12) + dim(x + 3.5, 10.5, 8)).join(''),
+  };
+  $('#stylePick').innerHTML = P.PRESETS.map((p) => `<button data-layout="${p.id}" title="${esc(p.desc)}"><svg class="lp" viewBox="0 0 96 56" aria-hidden="true">${THUMB[p.id]}</svg>${esc(p.label)}</button>`).join('');
+  $$('#stylePick [data-layout]').forEach((b) => b.addEventListener('click', () => {
+    const { panels, ...extra } = P.applyPreset(b.dataset.layout, panelsOf(), S.overlay.lastFns);
+    setPanels(panels, extra);
   }));
+  // size of one function; the row is a label, so keep the click from also toggling it
+  $('#fnPick').addEventListener('click', (e) => {
+    const row = e.target.closest('.fn-size');
+    if (!row) return;
+    e.preventDefault();
+    const btn = e.target.closest('button');
+    if (!btn && !e.target.closest('output')) return;
+    const id = row.dataset.size;
+    const v = btn ? P.clampSize(P.sizeOf(S.overlay.sizes, id) + btn.dataset.d * 0.1) : 1;
+    setPanels(panelsOf(), { sizes: { ...S.overlay.sizes, [id]: v } });
+  });
   function syncFns() {
     const panels = panelsOf();
     $$('[data-fn-toggle]').forEach((el) => { el.checked = P.isOn(panels, el.dataset.fnToggle); });
     $$('[data-fnc]').forEach((el) => el.classList.toggle('on', P.isOn(panels, el.dataset.fnc)));
-    // highlight the style only when the layout really is one of them
-    const style = panels.length === 1 && panels[0].fns.length > 1 ? 'connected' : panels.length > 1 && panels.every((p) => p.fns.length === 1) ? 'separate' : '';
-    $$('#stylePick [data-style]').forEach((b) => b.classList.toggle('on', b.dataset.style === style));
+    $$('[data-size]').forEach((el) => {
+      const v = P.sizeOf(S.overlay.sizes, el.dataset.size);
+      el.querySelector('output').textContent = `${Math.round(v * 100)}%`;
+      el.querySelector('[data-d="-1"]').disabled = v <= P.SIZE_MIN;
+      el.querySelector('[data-d="1"]').disabled = v >= P.SIZE_MAX;
+    });
+    // highlight a preset only while the layout still is one
+    const now = P.presetOf(panels);
+    $$('#stylePick [data-layout]').forEach((b) => b.classList.toggle('on', b.dataset.layout === now));
   }
   $('#tilesReset').addEventListener('click', () => setPanels(panelsOf().map((p) => ({ ...p, pos: null }))));
   $('#tilesOnScreen').addEventListener('click', () => api.editTiles(true));
@@ -194,9 +223,9 @@
   // Drags in the editor come back as the new panel list.
   window.addEventListener('message', (e) => {
     if (e.source !== $('#tilePreview').contentWindow || e.data?.type !== 'panels') return;
-    const extra = e.data.style ? { style: e.data.style } : {};
-    S = { ...S, overlay: { ...S.overlay, ...extra, panels: e.data.panels } };
-    api.setSettings({ overlay: { ...extra, panels: e.data.panels } });
+    const { panels, sizes, style, lastFns } = e.data;
+    S = { ...S, overlay: { ...S.overlay, panels, sizes, style, lastFns } };
+    api.setSettings({ overlay: { panels, sizes, style, lastFns } });
     syncFns();
   });
 
