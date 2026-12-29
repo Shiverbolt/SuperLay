@@ -73,7 +73,7 @@ Settings from 1.x carry over: Bar becomes a connected row, Card a connected colu
 | Music controls | any player | any MPRIS player | Spotify, Apple Music |
 | OptiScaler setup | yes | no | no |
 
-The macOS version has not been tried with real games yet; reports are welcome.
+The macOS version has not been tried with real games yet. It follows Apple's documentation for the Metal HUD log, which couldn't be checked on a physical Mac; reports are welcome.
 
 ## Install
 

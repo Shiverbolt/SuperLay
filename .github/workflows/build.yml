@@ -55,12 +55,12 @@ jobs:
       - run: npm run dist:mac
       - name: End-to-end, packaged app
         run: |
-          swiftc -O test/metal-game.swift -o metal-game
+          swiftc -O test/fake-metal-game.swift -o fake-metal-game
           APP=$(ls -d dist/mac-arm64/SuperLay.app)
           codesign -dv "$APP" 2>&1 | head -5
-          SUPERLAY_APP="$APP/Contents/MacOS/SuperLay" node test/e2e.js --shots shots "$PWD/metal-game"
+          SUPERLAY_APP="$APP/Contents/MacOS/SuperLay" node test/e2e.js --shots shots "$PWD/fake-metal-game"
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: macos-shots, path: "shots\n*.png", if-no-files-found: ignore }
+        with: { name: macos-shots, path: shots, if-no-files-found: ignore }
       - uses: actions/upload-artifact@v4
         with: { name: macos, path: "dist/*.dmg\ndist/*.zip", if-no-files-found: error }
