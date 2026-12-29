@@ -4,28 +4,23 @@ permissions: { contents: read }
 concurrency: { group: mac-probe, cancel-in-progress: true }
 jobs:
   probe:
-    strategy: { fail-fast: false, matrix: { os: [macos-14, macos-15, macos-26] } }
-    name: probe-${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 8
+    runs-on: macos-26
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
       - run: |
           set +e
-          sw_vers -productVersion; swiftc -O test/metal-game.swift -o metal-game
-          try() { echo "=== $1"; shift; env "$@" ./metal-game > game.log 2>&1 & G=$!; sleep 5; if kill -0 $G 2>/dev/null; then echo alive; kill $G; else wait $G; echo "exit $?"; fi; wait $G 2>/dev/null; head -c 900 game.log; }
-          log stream --style ndjson --level debug --predicate 'eventMessage CONTAINS "metal-HUD"' > hud.log 2> hud.err & L=$!
-          sleep 1
-          try hud-log MTL_HUD_ENABLED=1 MTL_HUD_LOG_ENABLED=1
-          try hud-hidden MTL_HUD_ENABLED=1 MTL_HUD_LOG_ENABLED=1 MTL_HUD_OPACITY=0
-          kill $L
-          echo "=== hud.log $(wc -l < hud.log)"; head -c 3500 hud.log; cat hud.err
-          echo "=== window helper"; ./metal-game & M=$!; sleep 2; osascript -l JavaScript src/main/mac/window.js 50 $$ > w.txt 2>&1 & O=$!; sleep 5; head -2 w.txt | cut -c1-600; ps -o rss= -p $O; sleep 15; ps -o rss= -p $O; wc -l w.txt; kill $O $M
-          sleep 5
-          echo "=== crash"; F=$(ls -t ~/Library/Logs/DiagnosticReports/metal-game* 2>/dev/null | head -1); [ -n "$F" ] && python3 -I -c "
-          import json,sys
-          d=json.loads(open(sys.argv[1]).read().split('\n',1)[1])
-          print(d.get('exception'),d.get('termination'),d.get('asi'))
-          t=d['threads'][d.get('faultingThread',0)]
-          for f in t['frames'][:22]: print(d['usedImages'][f['imageIndex']].get('name'),f.get('symbol'),f['imageOffset'])" "$F"
+          swiftc -O test/metal-game.swift -o metal-game
+          try() { echo "=== $1"; shift; log stream --style ndjson --level debug --predicate 'eventMessage CONTAINS "metal-HUD"' > hud.log 2>/dev/null & L=$!; sleep 1; env "$@" ./metal-game > game.log 2>&1 & G=$!; sleep 6; if kill -0 $G 2>/dev/null; then echo alive; kill $G; else wait $G; echo "exit $?"; fi; wait $G 2>/dev/null; kill $L; grep -v "already exist" game.log | head -c 1500; echo "--- log lines $(grep -c '^{' hud.log)"; grep '^{' hud.log | head -3 | cut -c1-2200; }
+          H="MTL_HUD_ENABLED=1 MTL_HUD_LOG_ENABLED=1"
+          try none-visible $H METAL_GAME=none
+          try none-hidden $H MTL_HUD_OPACITY=0 METAL_GAME=none
+          try launcher-env $H MTL_HUD_OPACITY=0 MTL_HUD_DISABLE_MENU_BAR=1 METAL_GAME=none
+          try blit $H METAL_GAME=blit
+          ELECTRON_SKIP_BINARY_DOWNLOAD= npm ci > npm.log 2>&1 || tail -5 npm.log
+          echo "=== e2e"; node test/e2e.js --shots shots "$PWD/metal-game" 2>&1 | tail -40
           exit 0
+      - uses: actions/upload-artifact@v4
+        with: { name: probe-shots, path: shots, if-no-files-found: ignore }
