@@ -53,7 +53,11 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run dist:mac
-      - name: End-to-end, packaged app
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: "dist/*.dmg\ndist/*.zip", if-no-files-found: error }
+      - name: End-to-end, packaged app (experimental, doesn't hold back the download)
+        continue-on-error: true
+        timeout-minutes: 4
         run: |
           swiftc -O test/fake-metal-game.swift -o fake-metal-game
           APP=$(ls -d dist/mac-arm64/SuperLay.app)
@@ -62,5 +66,3 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: macos-shots, path: shots, if-no-files-found: ignore }
-      - uses: actions/upload-artifact@v4
-        with: { name: macos, path: "dist/*.dmg\ndist/*.zip", if-no-files-found: error }

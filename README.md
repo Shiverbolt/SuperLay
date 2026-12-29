@@ -5,6 +5,12 @@ A glassy, minimal performance overlay for games on Windows and Linux, with an ex
 ![SuperLay 2.0 over Wuthering Waves with FSR 3 frame generation](docs/screenshots/ingame-wuwa.jpg)
 <sub>Live over Wuthering Waves at ~270 fps with FSR 3 frame generation: one connected bar, with the FPS part dragged to the end.</sub>
 
+## What's new in 2.2
+
+- **Linux.** FPS, frame times, pacing, a live frame limiter, sensors, upscaler detection for Proton games and music controls, on X11 and Wayland desktops. AppImage, deb and rpm.
+- **macOS, experimental.** The overlay, frame times for Metal games and Spotify / Apple Music controls. Not yet tried with real games.
+- **Windows** works as before.
+
 ## What's new in 2.1
 
 - **Presets.** Bar, Card, Pill, Corners or Separate tiles in one click, then adjust from there.
