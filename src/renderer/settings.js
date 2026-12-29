@@ -762,6 +762,7 @@
   }
 
   async function loadComps(checkUpdates = false) {
+    if (OSI.os === 'mac') return;      // no Components page there
     if (OSI.os !== 'win') checkUpdates = false;     // nothing SuperLay updates itself
     if (checkUpdates) { compChecking = true; $('#compCheck').disabled = true; $('#compCheck').textContent = 'Checking…'; }
     try { comps = await api.componentsStatus({ checkUpdates }); renderComps(); } finally {
