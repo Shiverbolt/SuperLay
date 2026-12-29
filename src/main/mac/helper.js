@@ -47,10 +47,11 @@ class MacHelper extends LocalHelper {
     p.stderr.setEncoding('utf8');
     p.stderr.on('data', (d) => { err = (err + d).slice(-500); });
     p.on('error', () => {});
-    p.on('exit', () => {
-      this.fg = null;
+    p.on('exit', (code) => {
       if (this.stopped) return;
-      if (err) console.error('window helper:', err.trim());
+      if (code === 0) { this.startWindows(ms); return; }     // it ends itself regularly, see window.js
+      this.fg = null;
+      console.error('window helper:', err.trim());
       this.winTimer = setTimeout(() => this.startWindows(ms), 3000);
     });
   }

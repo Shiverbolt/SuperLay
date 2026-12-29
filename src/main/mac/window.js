@@ -8,8 +8,8 @@ function run(argv) {
   const every = Number(argv[0] || 500) / 1000, parent = Number(argv[1] || 0);
   const out = $.NSFileHandle.fileHandleWithStandardOutput;
   const SKIP = ['Window Server', 'Dock', 'Control Center', 'Notification Center', 'Spotlight', 'WindowManager', 'loginwindow', 'SuperLay'];
-  for (;;) {
-    const pool = $.NSAutoreleasePool.alloc.init;
+  // Scripts can't free what each look at the window list allocates, so stop now and then; helper.js starts a new one.
+  for (let i = 0; i < 1200; i++) {
     let fg = null;
     try {
       // on screen only (1) without desktop elements (16), front to back
@@ -22,7 +22,6 @@ function run(argv) {
       if (w) fg = { pid: w.kCGWindowOwnerPID, title: w.kCGWindowOwnerName || '', minimized: false, x: w.kCGWindowBounds.X, y: w.kCGWindowBounds.Y, w: w.kCGWindowBounds.Width, h: w.kCGWindowBounds.Height };
     } catch (e) { /* no window server session */ }
     out.writeData($.NSString.alloc.initWithUTF8String(JSON.stringify({ fg }) + '\n').dataUsingEncoding(4));
-    pool.drain;
     if (parent && $.getppid && $.getppid() !== parent) return;   // SuperLay is gone
     $.NSThread.sleepForTimeInterval(every);
   }

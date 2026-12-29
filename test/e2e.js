@@ -62,7 +62,10 @@ async function page(name) {
   let said = '';
   for (const o of [game.stdout, game.stderr]) o.on('data', (d) => { said = (said + d).slice(-4000); });
   game.on('exit', (code, sig) => { if (!closing) console.error(`the program ended by itself (${sig || code}):\n${said}`); });
-  const first = await until('frames from the game', async () => { const d = await diag(); return d.target?.stats?.displayedFps > 0 && d; }, 40000)
+  // A player has the game in front; here SuperLay's settings window may have opened over it.
+  const x = process.platform === 'linux' ? await new (require('../src/main/linux/x11').X11)().connect() : null;
+  const focusGame = async (pid) => { for (const w of x && pid ? await x.cardinals(x.root, '_NET_CLIENT_LIST') : []) if (await x.pidOf(w) === pid) x.focus(w); };
+  const first = await until('frames from the game', async () => { const d = await diag(); if (!d.target) await focusGame(d.processes[0]?.pid); return d.target?.stats?.displayedFps > 0 && d; }, 40000)
     .catch(async (e) => { const d = await diag(); console.error('program output:\n' + said, '\nstate:', JSON.stringify({ ...d, settings: undefined }).slice(0, 2500)); throw e; });
   console.log('target', first.target.app, first.target.exe, 'gpu', JSON.stringify(first.gpu), 'cpu', first.cpu, 'window', JSON.stringify(first.foreground));
   assert.ok(first.target.exe, 'the game\'s file is known');
