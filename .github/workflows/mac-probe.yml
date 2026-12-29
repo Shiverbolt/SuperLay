@@ -1,0 +1,27 @@
+name: macOS probe (temporary)
+on: { push: { branches: ['main-*'] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set +e
+          swiftc -O test/metal-game.swift -o metal-game; codesign -dv metal-game 2>&1 | head -4
+          try() { echo "=== $1"; shift; env "$@" ./metal-game > game.log 2>&1 & G=$!; sleep 5; if kill -0 $G 2>/dev/null; then echo alive; kill $G; else wait $G; echo "exit $?"; fi; wait $G 2>/dev/null; head -c 1500 game.log; }
+          log stream --style ndjson --level debug --predicate 'eventMessage CONTAINS "metal-HUD"' > hud.log 2> hud.err & L=$!
+          sleep 1
+          try plain A=1
+          try hud-visible MTL_HUD_ENABLED=1
+          try hud-log MTL_HUD_ENABLED=1 MTL_HUD_LOG_ENABLED=1
+          try hud-hidden MTL_HUD_ENABLED=1 MTL_HUD_LOG_ENABLED=1 MTL_HUD_OPACITY=0
+          kill $L
+          echo "=== hud.log $(wc -l < hud.log)"; head -c 5000 hud.log; cat hud.err
+          echo "=== crash reports"; for f in $(ls -t ~/Library/Logs/DiagnosticReports/* /Library/Logs/DiagnosticReports/* 2>/dev/null | head -2); do echo "$f"; head -c 3500 "$f"; done
+          echo "=== system log"; log show --last 2m --style compact --predicate 'eventMessage CONTAINS "metal-game" AND (process == "kernel" OR process == "amfid" OR process == "syspolicyd" OR process == "ReportCrash" OR process == "launchd")' 2>/dev/null | head -30
+          echo "=== ioreg"; ioreg -r -d 1 -w 0 -c IOAccelerator | head -c 3000
+          echo "=== vm_stat"; vm_stat
+          echo "=== window helper"; ./metal-game & sleep 2; osascript -l JavaScript src/main/mac/window.js 500 $$ & sleep 4; kill %+ ; pkill metal-game
+          exit 0

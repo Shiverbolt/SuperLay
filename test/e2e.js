@@ -16,6 +16,7 @@ const data = path.join(home, 'data');
 const PORT = (+process.env.E2E_PORT || 9333);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const kids = [];
+let closing = false;
 
 async function until(what, fn, ms = 20000) {
   const end = Date.now() + ms;
@@ -56,9 +57,13 @@ async function page(name) {
   console.log('platform', JSON.stringify(info));
   assert.strictEqual(await overlay.eval(`document.body.classList.contains('shown')`), false, 'overlay hidden without a game');
 
-  const game = spawn(info.runner, argv, { stdio: 'ignore', detached: true });
+  const game = spawn(info.runner, argv, { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   kids.push(game);
-  const first = await until('frames from the game', async () => { const d = await diag(); return d.target?.stats?.displayedFps > 0 && d; }, 40000);
+  let said = '';
+  for (const o of [game.stdout, game.stderr]) o.on('data', (d) => { said = (said + d).slice(-4000); });
+  game.on('exit', (code, sig) => { if (!closing) console.error(`the program ended by itself (${sig || code}):\n${said}`); });
+  const first = await until('frames from the game', async () => { const d = await diag(); return d.target?.stats?.displayedFps > 0 && d; }, 40000)
+    .catch(async (e) => { const d = await diag(); console.error('program output:\n' + said, '\nstate:', JSON.stringify({ ...d, settings: undefined }).slice(0, 2500)); throw e; });
   console.log('target', first.target.app, first.target.exe, 'gpu', JSON.stringify(first.gpu), 'cpu', first.cpu, 'window', JSON.stringify(first.foreground));
   assert.ok(first.target.exe, 'the game\'s file is known');
   await sleep(3000);
@@ -82,6 +87,7 @@ async function page(name) {
   }
   if (process.env.E2E_HOLD) { console.log('holding'); await sleep(+process.env.E2E_HOLD); }
 
+  closing = true;
   process.kill(-game.pid);
   await until('overlay hides after the game closes', async () => !(await overlay.eval(`document.body.classList.contains('shown')`)));
   console.log('overlay hidden after exit\ne2e passed');
