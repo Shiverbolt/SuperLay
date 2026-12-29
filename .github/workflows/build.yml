@@ -1,0 +1,74 @@
+name: Build and test
+on:
+  push:
+    branches: [main, 'main-*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: 'dist/*.exe', if-no-files-found: error }
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y mangohud vulkan-tools mesa-vulkan-drivers xvfb openbox rpm
+      - run: npm test
+      - run: npm run dist:linux
+      - name: End-to-end, packaged app
+        run: |
+          export DISPLAY=:99
+          Xvfb :99 -screen 0 1280x720x24 & sleep 2; openbox & sleep 1
+          SUPERLAY_APP=dist/linux-unpacked/superlay node test/e2e.js --shots shots vkcube
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: linux-shots, path: shots, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: "dist/*.AppImage\ndist/*.deb\ndist/*.rpm", if-no-files-found: error }
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist:mac
+      - name: What macOS itself reports
+        run: |
+          sw_vers
+          swiftc -O test/metal-game.swift -o metal-game
+          (log stream --style ndjson --level debug --predicate 'eventMessage CONTAINS "metal-HUD"' > hud.log 2> hud.err &) ; sleep 2
+          MTL_HUD_ENABLED=1 MTL_HUD_LOG_ENABLED=1 MTL_HUD_OPACITY=0 ./metal-game > game.log 2>&1 & G=$!
+          sleep 6; screencapture -x desktop.png || true; kill $G; pkill log || true
+          echo "--- hud.log"; head -c 6000 hud.log; echo "--- err"; head -5 hud.err; echo "--- game"; head -c 2000 game.log
+          echo "--- ioreg"; ioreg -r -d 1 -w 0 -c IOAccelerator | head -c 5000; echo "--- vm_stat"; vm_stat
+      - name: End-to-end, packaged app
+        run: |
+          APP=$(ls -d dist/mac-arm64/SuperLay.app)
+          codesign -dv "$APP" 2>&1 | head -5
+          SUPERLAY_APP="$APP/Contents/MacOS/SuperLay" node test/e2e.js --shots shots "$PWD/metal-game"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: macos-shots, path: "shots\n*.png", if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: "dist/*.dmg\ndist/*.zip", if-no-files-found: error }

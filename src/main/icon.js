@@ -27,8 +27,8 @@ function drawIcon(size = 32) {
   return buf;
 }
 
-function makeIcon(size = 32) {
-  return nativeImage.createFromBitmap(drawIcon(size), { width: size, height: size });
+function makeIcon(size = 32, scaleFactor = 1) {
+  return nativeImage.createFromBitmap(drawIcon(size), { width: size, height: size, scaleFactor });
 }
 
 module.exports = { makeIcon, drawIcon };

@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, Tray, Menu, Notification, globalShortcut, ipcMain, screen, dialog, shell, net } = require('electron');
+const { app, BrowserWindow, Tray, Menu, Notification, globalShortcut, ipcMain, screen, dialog, clipboard, shell, net } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -7,18 +7,25 @@ const { spawn } = require('child_process');
 
 const { Settings, DEFAULTS } = require('./settings');
 const { PresentMon } = require('./presentmon');
-const { Helper } = require('./helper');
+const platform = require('./platform');
 const { Detector } = require('./detect');
 const { ThemeStore, identify, presetTheme, customTheme, PRESETS } = require('./theme');
 const { makeIcon } = require('./icon');
-const { Media } = require('./media');
-const rtss = require('./rtss');
 const { Components } = require('./components');
 const { OptiScaler } = require('./optiscaler');
 const optiConfig = require('./opti-config');
 const { scanLibrary, isNonGameExe } = require('./library');
 
 app.setAppUserModelId('app.superlay');
+const { OS } = platform;
+// Wayland has no way for an app to place itself or stay on top, so on Linux SuperLay is an X11 (XWayland) app.
+// Chromium picks its platform before this file runs, so a start without the switch has to be repeated with it
+// (the installed menu entry already passes it).
+if (OS === 'linux' && process.env.WAYLAND_DISPLAY && app.commandLine.getSwitchValue('ozone-platform') !== 'x11') {
+  spawn(process.env.APPIMAGE || process.execPath, ['--ozone-platform=x11', ...process.argv.slice(1)], { detached: true, stdio: 'inherit' }).unref();
+  process.exit(0);
+}
+if (OS === 'mac') app.dock?.hide();     // lives in the menu bar; also what lets the overlay sit over full-screen games
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 
@@ -27,7 +34,7 @@ if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 const RENDERER = path.join(__dirname, '..', 'renderer');
 const PRELOAD = path.join(__dirname, '..', 'preload');
 
-let settings, themes, helper, pm, detector, components, opti;
+let settings, themes, helper, pm, detector, components, opti, rtss;
 let overlayWin = null, settingsWin = null, tray = null;
 let loopTimer = null;
 let hotkeyFailures = [];
@@ -60,10 +67,18 @@ function createOverlay() {
   });
   overlayWin.setIgnoreMouseEvents(true);
   overlayWin.setAlwaysOnTop(true, 'screen-saver');
-  overlayWin.setVisibleOnAllWorkspaces(true);
+  overlayWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   overlayWin.loadFile(path.join(RENDERER, 'overlay.html'));
   overlayWin.webContents.on('did-finish-load', pushConfig);
   overlayWin.on('closed', () => { overlayWin = null; });
+}
+
+/** A window's screen-pixel rectangle in Electron's units. macOS already reports those; X11 uses one scale for all screens. */
+function toDip(w) {
+  const r = { x: w.x, y: w.y, width: w.w, height: w.h };
+  if (OS === 'win') return screen.screenToDipRect(null, r);
+  const k = OS === 'linux' ? screen.getPrimaryDisplay().scaleFactor || 1 : 1;
+  return { x: Math.round(r.x / k), y: Math.round(r.y / k), width: Math.round(r.width / k), height: Math.round(r.height / k) };
 }
 
 const GLASS = process.platform === 'win32' && Number(os.release().split('.')[2] || 0) >= 22621;
@@ -138,18 +153,24 @@ function pushConfig() {
 function pickTarget() {
   const S = settings.get();
   const fg = helper.last?.fg;
-  const active = pm.activeProcesses(1500);
+  const active = pm.activeProcesses(OS === 'win' ? 1500 : 3000);
   const blocked = (name) => S.blocklist.includes(String(name || '').toLowerCase());
   let pid = null;
   if (fg && !fg.minimized && active.has(fg.pid) && !blocked(active.get(fg.pid).app)) pid = fg.pid;
   else if (!S.general.hideWhenUnfocused && state.target && active.has(state.target.pid)) pid = state.target.pid;
-  else if (pm.status.state !== 'running' && fg && !fg.minimized && coversDisplay(fg)) pid = fg.pid; // no frame data: sensors-only overlay for fullscreen apps
+  else if (OS === 'linux' && !fg) {
+    // No X11 window has focus. A game without any X11 window runs natively on Wayland, which doesn't say what is
+    // focused: show the overlay for it. One that has an X11 window is simply in the background.
+    const wins = helper.last?.windowPids || [];
+    const native = [...active.values()].filter((p) => !blocked(p.app) && !wins.includes(p.pid)).sort((a, b) => b.rate - a.rate)[0];
+    if (native) pid = native.pid;
+  } else if (OS === 'win' && pm.status.state !== 'running' && fg && !fg.minimized && coversDisplay(fg)) pid = fg.pid; // no frame data: sensors-only overlay for fullscreen apps
   if (pid !== (state.target?.pid ?? null)) setTarget(pid, active.get(pid)?.app, fg?.title);
   return active;
 }
 
 function coversDisplay(fg) {
-  const r = screen.screenToDipRect(null, { x: fg.x, y: fg.y, width: fg.w, height: fg.h });
+  const r = toDip(fg);
   const b = screen.getDisplayMatching(r).bounds;
   return r.x <= b.x + 2 && r.y <= b.y + 2 && r.x + r.width >= b.x + b.width - 2 && r.y + r.height >= b.y + b.height - 2;
 }
@@ -211,7 +232,9 @@ function computeFrame() {
 
   if (t) {
     const fgDet = t.detection?.fg;
-    const fgHint = fgDet ? { library: fgDet.label, loaded: fgDet.state !== 'idle' } : null;
+    let fgHint = fgDet ? { library: fgDet.label, loaded: fgDet.state !== 'idle' } : null;
+    // Where the frame-gen library can't be seen, a multiplier chosen by hand is still taken at its word.
+    if (!fgHint && OS !== 'win' && +S.framegen.inGameMultiplier >= 2) fgHint = { library: 'Frame gen', loaded: true };
     fps = pm.stats(t.pid, {
       fpsWindowMs: S.stats.fpsWindowMs, lowWindowSec: S.stats.lowWindowSec, fgHint, multiplierSetting: S.framegen.inGameMultiplier,
       frametimeSource: S.stats.frametimeSource,
@@ -248,7 +271,7 @@ function computeFrame() {
   }
   refreshRtssCap();
 
-  const inGame = !!t && !t.disabled && (!!fps || pm.status.state !== 'running');
+  const inGame = !!t && !t.disabled && (!!fps || (OS === 'win' && pm.status.state !== 'running'));
   const visible = state.demo || state.editing || (state.userVisible && (S.general.showOnlyInGames ? inGame : true));
   setOverlayShown(visible);
   if (t && inGame && state.session?.pid !== t.pid) state.session = { pid: t.pid, since: Date.now() };
@@ -291,7 +314,7 @@ function placeOverlay(force = false) {
   const fg = helper.last?.fg;
   let display = screen.getPrimaryDisplay();
   if (state.target && fg && fg.w > 0 && !state.demo) {
-    display = screen.getDisplayMatching(screen.screenToDipRect(null, { x: fg.x, y: fg.y, width: fg.w, height: fg.h }));
+    display = screen.getDisplayMatching(toDip(fg));
   }
   const nb = { ...display.bounds };
   const lb = state.lastBounds;
@@ -328,6 +351,7 @@ function vendorDirs() {
 }
 
 function startPresentMon() {
+  if (OS !== 'win') { pm.start(); return; }
   const S = settings.get();
   pm.start(PresentMon.locate(S.presentmon.path, vendorDirs()), S.presentmon.extraArgs);
 }
@@ -341,6 +365,7 @@ async function componentAct(id, action) {
 }
 
 function relaunchElevated() {
+  if (OS !== 'win') return;
   const args = process.argv.slice(1).map((a) => `'${a.replace(/'/g, "''")}'`).join(',');
   const cmd = `Start-Process -FilePath '${process.execPath.replace(/'/g, "''")}'${args ? ` -ArgumentList ${args}` : ''} -Verb RunAs`;
   app.releaseSingleInstanceLock();
@@ -373,7 +398,7 @@ function refreshRtssCap(force = false) {
 function gameRefreshRate() {
   const fg = helper.last?.fg;
   let display = screen.getPrimaryDisplay();
-  if (state.target && fg && fg.w > 0) display = screen.getDisplayMatching(screen.screenToDipRect(null, { x: fg.x, y: fg.y, width: fg.w, height: fg.h }));
+  if (state.target && fg && fg.w > 0) display = screen.getDisplayMatching(toDip(fg));
   return Math.round(display.displayFrequency || 0);
 }
 
@@ -428,6 +453,15 @@ function gpuVendor() {
 }
 
 // ------------------------------------------------------------------ installed-games library
+/** The game the limiter page means by an exe name (rtss.js keys its profiles by name; MangoHud also needs the Steam id). */
+function gameOfExe(exe) {
+  const same = (p) => !!p && path.basename(p).toLowerCase() === String(exe).toLowerCase();
+  const t = state.target;
+  const g = knownGames().find((k) => same(k.exe));
+  const live = t && (same(t.info?.path) || same(t.app));
+  return { exe, appId: g?.appId && (g.store === 'steam' || /[\\/]steamapps[\\/]/i.test(g.exe)) ? g.appId : null, pid: live ? t.pid : null };
+}
+
 async function rescanLibrary() {
   if (state.library.scanning) return state.library.scanning;
   state.library.scanning = (async () => {
@@ -597,7 +631,7 @@ async function optiAct(key, action, opts = {}) {
 
 // ------------------------------------------------------------------ hotkeys, tray
 // ------------------------------------------------------------------ music controls
-const media = new Media();
+const media = platform.createMedia();
 let lastMedia = null;
 
 async function mediaAction(kind) {
@@ -646,7 +680,10 @@ function setEditing(on) {
   overlayWin.webContents.send('overlay:edit', on);
   overlayWin.setIgnoreMouseEvents(!on);
   overlayWin.setFocusable(on);
-  if (on) { overlayWin.showInactive(); overlayWin.focus(); } else overlayWin.blur();
+  if (on) {
+    overlayWin.showInactive(); overlayWin.focus();
+    if (OS === 'linux') helper.focusOverlay(overlayWin.getNativeWindowHandle());
+  } else overlayWin.blur();
   sendSettings('tiles:editing', on);
   refreshTray();
 }
@@ -705,6 +742,7 @@ function setupIpc() {
     presets: Object.fromEntries(Object.keys(PRESETS).map((k) => [k, presetTheme(k)])),
     version: app.getVersion(),
     glass: GLASS,
+    platform: { ...platform.INFO, runner: pm.runner || null },
   }));
   ipcMain.handle('settings:set', (_e, patch) => settings.set(patch));
   ipcMain.handle('settings:reset', (_e, section) => settings.reset(section));
@@ -745,6 +783,7 @@ function setupIpc() {
   });
   ipcMain.handle('pm:restart', () => { startPresentMon(); return true; });
   ipcMain.handle('app:relaunchAdmin', () => { relaunchElevated(); return true; });
+  ipcMain.handle('app:copyRunner', () => { if (pm.runner) clipboard.writeText(`"${pm.runner}" %command%`); return !!pm.runner; });
   ipcMain.handle('app:openData', () => shell.openPath(app.getPath('userData')));
   ipcMain.handle('app:openUrl', (_e, url) => { if (/^https:\/\/(github\.com|store\.steampowered\.com)\//.test(url)) shell.openExternal(url); });
   ipcMain.handle('overlay:demo', (_e, on) => { state.demo = !!on; pushConfig(); return state.demo; });
@@ -810,6 +849,18 @@ async function captureShots(dir) {
   app.quit();
 }
 
+// ------------------------------------------------------------------ start at sign-in
+function setLaunchAtLogin(on) {
+  if (OS !== 'linux') { app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] }); return; }
+  const file = path.join(app.getPath('appData'), 'autostart', 'superlay.desktop');
+  try {
+    if (!on) { fs.rmSync(file, { force: true }); return; }
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    // an AppImage runs from a temporary mount: start the AppImage itself
+    fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=SuperLay\nExec="${process.env.APPIMAGE || process.execPath}" --hidden\nX-GNOME-Autostart-enabled=true\n`);
+  } catch (e) { console.error('autostart', e); }
+}
+
 // ------------------------------------------------------------------ boot
 app.whenReady().then(() => {
   const dataDir = app.getPath('userData');
@@ -818,8 +869,9 @@ app.whenReady().then(() => {
   themes = new ThemeStore(dataDir);
   // Entries older versions created for non-games (the Windows desktop, launchers, window-title-only names).
   themes.prune((g) => !g.exe || isNonGameExe(g.exe, settings.get().blocklist));
-  helper = new Helper();
-  pm = new PresentMon();
+  helper = platform.createHelper();
+  pm = platform.createCapture(dataDir);
+  rtss = platform.createLimiter(pm, gameOfExe);
   detector = new Detector(helper);
   opti = new OptiScaler({ net, dataDir, helper });
   components = new Components({
@@ -835,12 +887,12 @@ app.whenReady().then(() => {
   setInterval(refreshRtssStatus, 15000);
   rescanLibrary();
   setInterval(rescanLibrary, 10 * 60 * 1000);
-  setInterval(fgWatchdog, 5000);
+  if (platform.INFO.optiscaler) setInterval(fgWatchdog, 5000);
   if (settings.get().media.enabled) media.start(); // warm up so the first music hotkey is instant
 
   setupIpc();
   createOverlay();
-  tray = new Tray(makeIcon(32));
+  tray = new Tray(OS === 'mac' ? makeIcon(36, 2) : makeIcon(32));
   tray.setToolTip('SuperLay');
   tray.on('click', openSettings);
   refreshTray();
@@ -850,7 +902,7 @@ app.whenReady().then(() => {
   const S = settings.get();
   const shotsArg = process.argv.find((a) => a.startsWith('--shots='));
   if (!shotsArg) {
-    app.setLoginItemSettings({ openAtLogin: S.general.launchAtStartup, args: ['--hidden'] });
+    setLaunchAtLogin(S.general.launchAtStartup);
     if (firstRun || (!S.general.startMinimized && !process.argv.includes('--hidden'))) openSettings();
   }
 
@@ -861,7 +913,7 @@ app.whenReady().then(() => {
       media.state().then((res) => { if (res) overlayWin?.webContents.send('overlay:media', res); });
     }
     if (patch.presentmon) startPresentMon();
-    if (patch.general && 'launchAtStartup' in patch.general) app.setLoginItemSettings({ openAtLogin: data.general.launchAtStartup, args: ['--hidden'] });
+    if (patch.general && 'launchAtStartup' in patch.general) setLaunchAtLogin(data.general.launchAtStartup);
     pushConfig();
     sendSettings('settings:changed', data);
   });

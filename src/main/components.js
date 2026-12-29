@@ -137,6 +137,8 @@ class Components {
 
   // ------------------------------------------------------------ status + actions
   async status({ checkUpdates = false } = {}) {
+    if (process.platform === 'linux') return [this.mangoCard()];
+    if (process.platform === 'darwin') return [];      // everything SuperLay needs is part of macOS
     const pmFile = this.pmPath();
     const pmVer = Components.pmVersionOf(pmFile);
     const pmLatest = checkUpdates ? await this.pmLatest(false) : this.latest.presentmon;
@@ -192,6 +194,21 @@ class Components {
     ];
   }
 
+  /** Linux: MangoHud comes from the distribution's own packages, which need root, so SuperLay shows the command. */
+  mangoCard() {
+    const s = this.d.pmStatus();
+    const installed = s.state === 'running';
+    let like = '';
+    try { like = fs.readFileSync('/etc/os-release', 'utf8'); } catch { /* unknown distribution */ }
+    return {
+      id: 'mangohud', name: 'MangoHud', by: 'flightlessmango · open source (MIT)', required: true,
+      role: 'Captures frame times and applies frame caps inside the game. SuperLay hides MangoHud\'s own display.',
+      installed, version: '', latest: '', updateAvailable: false, running: installed, state: s.state, path: installed ? s.exe : '',
+      source: installed ? 'Installed and updated with your system\'s packages.' : `Install it with your package manager: ${installCommand(like)}`,
+      busy: null, error: this.lastError.mangohud || null, canInstall: false,
+    };
+  }
+
   optiCard(latest) {
     const o = this.d.opti;
     o.loadManifest();
@@ -222,6 +239,7 @@ class Components {
   async act(id, action) {
     if (this.busy[id]) return { ok: false, message: 'Already in progress.' };
     const jobs = {
+      mangohud: { page: () => this.d.shell.openExternal('https://github.com/flightlessmango/MangoHud#installation').then(() => ({})) },
       presentmon: { install: () => this.pmInstall(), update: () => this.pmInstall() },
       rtss: {
         install: () => this.rtssInstall(false),
@@ -247,4 +265,14 @@ class Components {
   }
 }
 
-module.exports = { Components, newer };
+/** The command that installs MangoHud on the distribution an /etc/os-release describes. */
+function installCommand(osRelease) {
+  const ids = [...osRelease.matchAll(/^ID(?:_LIKE)?="?([^"\n]+)"?/gm)].map((m) => m[1]).join(' ');
+  if (/arch/.test(ids)) return 'sudo pacman -S mangohud';
+  if (/fedora|rhel/.test(ids)) return 'sudo dnf install mangohud';
+  if (/suse/.test(ids)) return 'sudo zypper install mangohud';
+  if (/debian|ubuntu/.test(ids)) return 'sudo apt install mangohud';
+  return 'the package is called mangohud';
+}
+
+module.exports = { Components, newer, installCommand };

@@ -470,3 +470,8 @@ select option { background: #1b1b22; color: var(--text); }
 
 /* centre the page in wide windows */
 .page { margin-inline: auto; }
+
+/* ---------------------------------------------------------------- Linux and macOS */
+.runner code { display: block; padding: 10px 12px; border-radius: 9px; background: var(--bg); overflow-wrap: anywhere; user-select: all; text-align: left; max-width: none; }
+.runner { margin-top: 16px; }
+.os-mac .titlebar { padding: 0 16px 0 84px; }   /* the window buttons are on the left */

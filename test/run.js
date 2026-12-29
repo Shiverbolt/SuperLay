@@ -579,6 +579,118 @@ atest('OptiScaler: Remove with a record uses the exact managed uninstall', async
   } finally { t.cleanup(); }
 });
 
+// ---------------------------------------------------------------- Linux and macOS (parsers run on every system)
+test('MangoHud: a real log becomes frame rates, follows a reopened log, and survives unknown columns', () => {
+  const { MangoHud } = require('../src/main/linux/mangohud');
+  const m = new MangoHud(osx.tmpdir());
+  const f = { pid: 7, app: 'game', cols: null, base: null };
+  // MangoHud 0.8 header; older versions have fewer columns
+  const head = ['os,cpu,gpu,ram,kernel,driver,cpuscheduler', 'Arch,CPU,GPU,1,6,4,', 'fps,frametime,cpu_load,cpu_power,gpu_load,cpu_temp,gpu_temp,gpu_core_clock,gpu_mem_clock,gpu_vram_used,gpu_power,ram_used,swap_used,process_rss,cpu_mhz,elapsed'];
+  const rows = (n, ms) => Array.from({ length: n }, (_, i) => `${1000 / ms},${ms},1,1,1,1,1,1,1,1,1,1,1,1,1,${Math.round((i + 1) * ms * 1e6)}`);
+  m.onLines(f, [...head, ...rows(400, 10)]);
+  near(m.stats(7).displayedFps, 100, 1, 'fps');
+  near(m.activeProcesses(1500).get(7).rate, 100, 3, 'rate');
+  assert.strictEqual(m.stats(7).fg.active, false);
+  // new log after a cap change: elapsed starts at zero again, frames still land at the end
+  m.onLines({ pid: 7, app: 'game', cols: null, base: null }, [...head, ...rows(60, 20)]);
+  near(m.stats(7).displayedFps, 50, 6, 'fps after reopening');
+});
+
+test('MangoHud: caps are written into the settings and nothing else changes', () => {
+  const { withCap, parseConf, confId } = require('../src/main/linux/mangohud');
+  const conf = 'no_display\noutput_folder=/x y\nfps_limit=0\n# mine\nposition=top-left\n';
+  const out = withCap(conf, { limit: 141, mode: 'front-edge' });
+  assert.deepStrictEqual(parseConf(out), { limit: 141, mode: 'front-edge', source: 'game' });
+  assert.ok(out.includes('output_folder=/x y\n') && out.includes('# mine\nposition=top-left\n'));
+  assert.strictEqual(withCap(out, { limit: 60, mode: 'back-edge' }).match(/^fps_limit/gm).length, 2);   // limit + method, replaced not repeated
+  assert.strictEqual(confId({ appId: '3513350', exe: '/a/b.exe' }), 'steam-3513350');
+  assert.strictEqual(confId({ exe: '/games/My Game.exe' }), 'My_Game.exe');
+});
+
+test('Metal HUD: log lines become [interval, gpu] pairs, played out steadily', () => {
+  const { MetalHud, parseHud } = require('../src/main/mac/metalhud');
+  assert.deepStrictEqual(parseHud('metal-HUD: 120,45.2,310.5,16.67,4.1,16.66,4.2'), [[16.67, 4.1], [16.66, 4.2]]);
+  assert.deepStrictEqual(parseHud('metal-HUD: 120,0,45.2,310.5,16.67,4.1,16.66,4.2'), [[16.67, 4.1], [16.66, 4.2]]);
+  assert.strictEqual(parseHud('something else'), null);
+  const m = new MetalHud(osx.tmpdir());
+  for (let s = 1; s <= 4; s++) m.onFrames(9, 'Game', Array.from({ length: 60 }, () => [1000 / 60, 4]), 10000 + s * 1000 + (s % 2) * 40);   // batches arrive a little unevenly
+  m.play(12000);
+  const early = m.now;
+  m.play(20000);
+  assert.ok(early <= 12000 && m.now > early, 'frames are released over time');
+  near(m.stats(9).displayedFps, 60, 0.5, 'fps');
+  near(m.stats(9).pacingMs, 0, 0.01, 'pacing');
+});
+
+test('Linux sensors: amdgpu files, nvidia-smi and MPRIS', () => {
+  const { findCards, readCard, parseSmi } = require('../src/main/linux/helper');
+  const { readMetadata, playerName } = require('../src/main/linux/media');
+  const root = fsx.mkdtempSync(pathx.join(osx.tmpdir(), 'sl-drm-'));
+  try {
+    const put = (f, v) => { const p = pathx.join(root, f); fsx.mkdirSync(pathx.dirname(p), { recursive: true }); fsx.writeFileSync(p, `${v}\n`); };
+    put('card0/device/vendor', '0x8086'); put('card0/device/device', '0x1');
+    put('card1/device/vendor', '0x1002'); put('card1/device/device', '0xffff'); put('card1/device/gpu_busy_percent', 97);
+    put('card1/device/mem_info_vram_total', 17163091968); put('card1/device/mem_info_vram_used', 9000000000);
+    put('card1/device/hwmon/hwmon3/temp1_input', 64000); put('card1/device/hwmon/hwmon3/freq1_input', 2950000000);
+    fsx.mkdirSync(pathx.join(root, 'card1-DP-1'));
+    const [card, igpu] = findCards(root);
+    const g = readCard(card);
+    assert.deepStrictEqual([g.load, g.temp, g.clock, g.vramTotal, g.vramUsed], [97, 64, 2950, 17163091968, 9000000000]);
+    assert.ok(g.name.startsWith('AMD') && igpu.name.startsWith('Intel'));
+    assert.ok(!('load' in readCard(igpu)), 'unknown values are left out, not zero');
+  } finally { fsx.rmSync(root, { recursive: true, force: true }); }
+  const n = parseSmi('NVIDIA GeForce RTX 5080, 88, 8192, 16303, 61, 2700, [N/A]');
+  assert.deepStrictEqual([n.name, n.load, n.vramUsed, n.temp, n.clock, n.memClock], ['NVIDIA GeForce RTX 5080', 88, 8192 * 1048576, 61, 2700, undefined]);
+  assert.deepStrictEqual(readMetadata({ type: 'a{sv}', data: { 'xesam:title': { type: 's', data: 'Song' }, 'xesam:artist': { type: 'as', data: ['A', 'B'] } } }), { title: 'Song', artist: 'A, B', album: '' });
+  assert.strictEqual(playerName('org.mpris.MediaPlayer2.firefox.instance_1_42'), 'Firefox');
+});
+
+test('macOS sensors: ioreg and vm_stat', () => {
+  const { parseIoreg, parseVmStat } = require('../src/main/mac/helper');
+  const { parsePlayer } = require('../src/main/mac/media');
+  const g = parseIoreg('+-o AGXAcceleratorG16X  <class AGXAcceleratorG16X, id 0x1>\n    {\n      "model" = "Apple M4 Pro"\n      "PerformanceStatistics" = {"In use system memory"=1073741824,"Device Utilization %"=73,"Renderer Utilization %"=70}\n    }\n');
+  assert.deepStrictEqual(g, { name: 'Apple M4 Pro', load: 73, vramUsed: 1073741824 });
+  assert.strictEqual(parseIoreg(''), null);
+  assert.strictEqual(parseVmStat('Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages purgeable:      10.\nPages wired down:     100.\nAnonymous pages:      200.\nPages occupied by compressor:   50.\n'), 340 * 16384);
+  assert.strictEqual(parsePlayer('Spotify', 'playing\u001fSong\u001fArtist\u001fAlbum').title, 'Song');
+  assert.strictEqual(parsePlayer('Music', 'stopped'), null);
+});
+
+test('exe versions are read from the file itself (Proton games on Linux)', () => {
+  const { versionInfo } = require('../src/main/pe');
+  const u = (s) => Buffer.from(s, 'utf16le');
+  const rsrc = Buffer.concat([u('VS_VERSION_INFO\0'), Buffer.alloc(4), Buffer.from([0xbd, 0x04, 0xef, 0xfe]), Buffer.alloc(4), Buffer.from([0x36, 1, 0, 0, 0, 0, 5, 0]), Buffer.alloc(8), u('ProductName\0'), Buffer.alloc(2), u('NVIDIA DLSS\0'), u('OriginalFilename\0'), u('nvngx_dlss.dll\0'), Buffer.alloc(64)]);
+  const pe = Buffer.alloc(1024);
+  pe.write('MZ'); pe.writeUInt32LE(0x80, 0x3c); pe.write('PE\0\0', 0x80, 'latin1'); pe.writeUInt16LE(1, 0x86); pe.writeUInt16LE(0, 0x94);
+  pe.write('.rsrc', 0x98); pe.writeUInt32LE(rsrc.length, 0x98 + 16); pe.writeUInt32LE(1024, 0x98 + 20);
+  const f = pathx.join(osx.tmpdir(), `sl-pe-${process.pid}.dll`);
+  fsx.writeFileSync(f, Buffer.concat([pe, rsrc]));
+  try {
+    const v = versionInfo(f);
+    // file version words: 0x0000 0x0136 0x0005 0x0000
+    assert.deepStrictEqual([v.version, v.product, v.orig], ['0.310.5.0', 'NVIDIA DLSS', 'nvngx_dlss.dll']);
+  } finally { fsx.unlinkSync(f); }
+  assert.strictEqual(versionInfo('/nope').version, '');
+});
+
+test('X11 authority file: the cookie for this display', () => {
+  const { readCookie } = require('../src/main/linux/x11');
+  const f = (s) => { const b = Buffer.from(s); const n = Buffer.alloc(2); n.writeUInt16BE(b.length); return Buffer.concat([n, b]); };
+  const rec = (fam, host, num, data) => { const h = Buffer.alloc(2); h.writeUInt16BE(fam); return Buffer.concat([h, f(host), f(num), f('MIT-MAGIC-COOKIE-1'), f(data)]); };
+  const file = Buffer.concat([rec(256, 'elsewhere', '0', 'no'), rec(256, osx.hostname(), '1', 'other'), rec(256, osx.hostname(), '0', 'yes')]);
+  assert.strictEqual(readCookie(file, 0).toString(), 'yes');
+  assert.strictEqual(readCookie(rec(65535, '', '', 'any'), 5).toString(), 'any');
+  assert.strictEqual(readCookie(file, 9), null);
+});
+
+test('MangoHud install command per distribution', () => {
+  const { installCommand } = require('../src/main/components');
+  assert.match(installCommand('ID=cachyos\nID_LIKE=arch\n'), /pacman/);
+  assert.match(installCommand('NAME="Pop"\nID=pop\nID_LIKE="ubuntu debian"\n'), /apt/);
+  assert.match(installCommand('ID=fedora\n'), /dnf/);
+  assert.match(installCommand(''), /mangohud/);
+});
+
 test('anti-cheat signatures', () => {
   const root = fsx.mkdtempSync(pathx.join(osx.tmpdir(), 'sl-ac-'));
   try {

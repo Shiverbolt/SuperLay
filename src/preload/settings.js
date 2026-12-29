@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('superlay', {
   browsePresentMon: invoke('pm:browse'),
   restartPresentMon: invoke('pm:restart'),
   relaunchAdmin: invoke('app:relaunchAdmin'),
+  copyRunner: invoke('app:copyRunner'),
   openData: invoke('app:openData'),
   openUrl: invoke('app:openUrl'),
   setDemo: invoke('overlay:demo'),

@@ -174,7 +174,7 @@ function cleanName(s) {
 
 const manifestCache = new Map();
 function steamManifest(exe) {
-  const m = exe.match(/^(.*?\\steamapps)\\common\\([^\\]+)/i);
+  const m = exe.match(/^(.*?[\\/]steamapps)[\\/]common[\\/]([^\\/]+)/i);
   if (!m) return null;
   const [, lib, dir] = m;
   let list = manifestCache.get(lib);
@@ -197,7 +197,7 @@ function identify(info) {
   const exe = info.path || '';
   const key = crypto.createHash('sha1').update(exe.toLowerCase() || String(info.app)).digest('hex').slice(0, 12);
   const steam = exe ? steamManifest(exe) : null;
-  const folder = exe.match(/\\(?:steamapps\\common|Epic Games|GOG Games|XboxGames)\\([^\\]+)/i)?.[1];
+  const folder = exe.match(/[\\/](?:steamapps[\\/]common|Epic Games|GOG Games|XboxGames|Heroic)[\\/]([^\\/]+)/i)?.[1];
   const candidates = [
     steam?.name,
     cleanName(info.title),

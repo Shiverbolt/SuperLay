@@ -39,7 +39,7 @@ function describe(lib, file) {
     case 'DLSS': {
       // DLSS 310.x ships the transformer model (DLSS 4); earlier DLLs are CNN only.
       const dlss4 = m >= 310;
-      const override = /\\NGX\\models\\/i.test(file.path || '');
+      const override = /[\\/]NGX[\\/]models[\\/]/i.test(file.path || '');
       return {
         label: dlss4 ? 'DLSS 4' : `DLSS ${shortVer(v) || ''}`.trim(),
         model: dlss4 ? 'Transformer-capable (preset set by game/driver)' : 'CNN',
@@ -66,13 +66,13 @@ function describe(lib, file) {
 
 /** Top folder of a game install, so we can scan it for upscaler DLLs. */
 function gameRoot(exe) {
-  const steam = exe.match(/^(.*?\\steamapps\\common\\[^\\]+)/i);
+  const steam = exe.match(/^(.*?[\\/]steamapps[\\/]common[\\/][^\\/]+)/i);
   if (steam) return steam[1];
   const store = exe.match(/^(.*?\\(?:Epic Games|GOG Games|GOG Galaxy\\Games|XboxGames|Ubisoft Game Launcher\\games|EA Games|Riot Games)\\[^\\]+)/i);
   if (store) return store[1];
   let dir = path.dirname(exe);
-  if (/\\Binaries\\Win(64|32)$/i.test(dir)) dir = path.resolve(dir, '..', '..', '..');
-  else if (/\\(bin|bin64|x64|win64|binaries)$/i.test(dir)) dir = path.dirname(dir);
+  if (/[\\/]Binaries[\\/]Win(64|32)$/i.test(dir)) dir = path.resolve(dir, '..', '..', '..');
+  else if (/[\\/](bin|bin64|x64|win64|binaries)$/i.test(dir)) dir = path.dirname(dir);
   return dir;
 }
 

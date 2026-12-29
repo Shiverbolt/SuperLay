@@ -20,11 +20,11 @@
       <button data-page="metrics" data-tip="Metrics"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12.5h4l2.6-6.5 4.4 13 2.8-6.5H21"/></svg><span class="lbl">Metrics</span></button>
       <button data-page="themes" data-tip="Themes"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" class="fillc"/></svg><span class="lbl">Themes</span></button>
       <button data-page="framegen" data-tip="Frame gen &amp; upscaling"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="8" width="11" height="11" rx="2.5"/><path d="M8 4.5h9.5A2.5 2.5 0 0 1 20 7v9.5"/></svg><span class="lbl">Frame gen &amp; upscaling</span></button>
-      <button data-page="limiter" data-tip="Frame limiter"><svg class="ic" viewBox="0 0 24 24"><path d="M4.6 17.5a8.5 8.5 0 1 1 14.8 0"/><path d="m12 13.5 4-4.5"/><circle cx="12" cy="13.8" r="1.4"/></svg><span class="lbl">Frame limiter</span></button>
-      <button data-page="optiscaler" data-tip="OptiScaler"><svg class="ic" viewBox="0 0 24 24"><path d="m11 3.5 1.7 4.8 4.8 1.7-4.8 1.7L11 16.5l-1.7-4.8L4.5 10l4.8-1.7z"/><path d="m18 15 .8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg><span class="lbl">OptiScaler</span></button>
+      <button data-needs="limiter" data-page="limiter" data-tip="Frame limiter"><svg class="ic" viewBox="0 0 24 24"><path d="M4.6 17.5a8.5 8.5 0 1 1 14.8 0"/><path d="m12 13.5 4-4.5"/><circle cx="12" cy="13.8" r="1.4"/></svg><span class="lbl">Frame limiter</span></button>
+      <button data-needs="optiscaler" data-page="optiscaler" data-tip="OptiScaler"><svg class="ic" viewBox="0 0 24 24"><path d="m11 3.5 1.7 4.8 4.8 1.7-4.8 1.7L11 16.5l-1.7-4.8L4.5 10l4.8-1.7z"/><path d="m18 15 .8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg><span class="lbl">OptiScaler</span></button>
       <button data-page="games" data-tip="Games"><svg class="ic" viewBox="0 0 24 24"><path d="M7.5 7.5h9a4.5 4.5 0 0 1 4.5 4.5v1.3a3.2 3.2 0 0 1-5.8 1.9l-.7-.9h-5l-.7.9A3.2 3.2 0 0 1 3 13.3V12a4.5 4.5 0 0 1 4.5-4.5z"/><path d="M8 10.3v3.4M6.3 12h3.4"/><circle cx="15.3" cy="11" r=".6" class="fillc"/><circle cx="17.3" cy="13" r=".6" class="fillc"/></svg><span class="lbl">Games</span></button>
       <button data-page="hotkeys" data-tip="Hotkeys &amp; music"><svg class="ic" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9"/></svg><span class="lbl">Hotkeys &amp; music</span></button>
-      <button data-page="components" data-tip="Components"><svg class="ic" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg><span class="lbl">Components</span><span class="nav-badge" id="compBadge" hidden></span></button>
+      <button data-os="win linux" data-page="components" data-tip="Components"><svg class="ic" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg><span class="lbl">Components</span><span class="nav-badge" id="compBadge" hidden></span></button>
       <button data-page="general" data-tip="General"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg><span class="lbl">General</span></button>
       <button data-page="diag" data-tip="Diagnostics"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v4.5M12 15.8h.01"/></svg><span class="lbl">Diagnostics</span></button>
       <div class="side-foot">
@@ -46,7 +46,7 @@
           <div class="hero-side">
             <div class="status-card" id="pmCard">
               <div class="sc-head"><span class="pip" id="pmPip"></span><b>Frame capture</b></div>
-              <p id="pmText">Checking PresentMon…</p>
+              <p id="pmText">Checking…</p>
               <div class="row-btns" id="pmBtns"></div>
             </div>
             <div class="status-card">
@@ -55,6 +55,13 @@
             </div>
             <label class="toggle-row"><span>Show preview on screen</span><input type="checkbox" id="demoToggle"><i class="sw"></i></label>
           </div>
+        </div>
+        <div class="group runner" data-needs="launcher">
+          <div class="label">Launch option for your games</div>
+          <p class="muted small" data-os="linux">SuperLay sees games that start through it. In Steam: right-click the game, <b>Properties → Launch options</b>, paste this. In Heroic or Lutris, add the file as a wrapper command.</p>
+          <p class="muted small" data-os="mac">SuperLay sees Metal games that start through it. In Steam: right-click the game, <b>Properties → Launch options</b>, paste this. For other games, run the file in Terminal followed by the path of the game's app.</p>
+          <code id="runnerCmd"></code>
+          <div class="row-btns"><button class="btn" id="copyRunner">Copy launch option</button></div>
         </div>
         <h2>Current game</h2>
         <div class="game-now" id="gameNow"><p class="muted">No game detected. Start a game in borderless or windowed mode and it shows up here.</p></div>
@@ -110,18 +117,19 @@
         <div class="group grid2" id="metricToggles"></div>
         <h2>Statistics</h2>
         <div class="group">
-          <div class="field">
+          <div class="field" data-os="win">
             <div class="label">Frame-time source <small class="muted">(graph, 1% low and pacing)</small></div>
             <div class="seg" data-seg="stats.frametimeSource">
               <button data-v="present">Game (like RTSS)</button><button data-v="display">Display</button>
             </div>
-            <small class="muted">Game: time between the frames the game submits, which is what a frame cap flattens. Display: when each frame reached the screen; under v-sync this snaps to refresh steps and looks jumpier even when delivery is smooth. Driver frame generation (AFMF) always uses display timing.</small>
+            <small class="muted" data-os="win">Game: time between the frames the game submits, which is what a frame cap flattens. Display: when each frame reached the screen; under v-sync this snaps to refresh steps and looks jumpier even when delivery is smooth. Driver frame generation (AFMF) always uses display timing.</small>
           </div>
           <div class="slider"><label>FPS averaging window</label><input type="range" min="250" max="3000" step="250" data-bind="stats.fpsWindowMs"><output data-fmt="ms"></output></div>
           <div class="slider"><label>1% low window</label><input type="range" min="3" max="60" step="1" data-bind="stats.lowWindowSec"><output data-fmt="s"></output></div>
           <div class="slider"><label>Graph span</label><input type="range" min="2" max="15" step="1" data-bind="stats.graphSeconds"><output data-fmt="s"></output></div>
         </div>
-        <p class="note">FPS counts frames that actually reached the display, so frame generation is counted correctly. 1% low is the 99th-percentile frame time over its window, using the frame-time source above.</p>
+        <p class="note" data-os="win">FPS counts frames that actually reached the display, so frame generation is counted correctly. 1% low is the 99th-percentile frame time over its window, using the frame-time source above.</p>
+        <p class="note" data-os="linux mac">1% low is the 99th-percentile frame time over its window.</p>
       </section>
 
       <!-- ================================================= themes -->
@@ -157,7 +165,8 @@
           <div><b>Displayed FPS</b><p>Frames that reached the screen, including generated ones. This is the headline number.</p></div>
           <div><b>Rendered FPS</b><p>Frames the game actually rendered. Shown with its source so you know how much to trust it.</p></div>
         </div>
-        <div class="sources">
+        <p class="note" data-os="linux mac">Frames are counted as the game presents them. SuperLay can't tell generated frames apart automatically on this system yet: if you use frame generation, pick its multiplier below to see the rendered rate.</p>
+        <div class="sources" data-os="win">
           <div><span class="tag t1">measured</span>PresentMon tagged each frame (AFMF, XeSS FG): exact.</div>
           <div><span class="tag t2">reflex timing</span>Game emits Reflex/PCL markers: simulation rate measured directly.</div>
           <div><span class="tag t3">estimated</span>In-game FG detected; GPU-time cadence shows heavy and light frames alternating.</div>
@@ -172,18 +181,20 @@
             </div>
             <small class="muted">Used only when a frame-generation library is loaded and nothing better is available. Pick the factor set in-game if Auto can't tell (e.g. DLSS Multi Frame Gen).</small>
           </div>
-          <label class="toggle-row"><span>Detect Lossless Scaling</span><input type="checkbox" data-bind="framegen.detectLosslessScaling"><i class="sw"></i></label>
+          <label class="toggle-row" data-os="win"><span>Detect Lossless Scaling</span><input type="checkbox" data-bind="framegen.detectLosslessScaling"><i class="sw"></i></label>
           <label class="toggle-row"><span>Show measurement source on overlay</span><input type="checkbox" data-bind="framegen.showSource"><i class="sw"></i></label>
         </div>
         <h2>Upscaler detection</h2>
-        <p class="note">SuperLay reads the libraries the game has loaded (DLSS, FSR 2/3/4, XeSS, OptiScaler) and their versions. Anti-cheat protected games block that, so SuperLay checks which of the game's own DLLs are mapped in memory instead. A filled dot means active; a hollow dot means shipped with the game but not confirmed. DLSS presets and AMD's driver-side FSR 4 upgrade aren't exposed to other apps, so they're labelled as capabilities, not facts.</p>
+        <p class="note" data-os="mac">Not available on macOS: MetalFX is part of the system, so there is no library to recognise.</p>
+        <p class="note" data-os="linux">SuperLay reads the libraries a Proton or Wine game has loaded (DLSS, FSR 2/3/4, XeSS) and their versions.</p>
+        <p class="note" data-os="win">SuperLay reads the libraries the game has loaded (DLSS, FSR 2/3/4, XeSS, OptiScaler) and their versions. Anti-cheat protected games block that, so SuperLay checks which of the game's own DLLs are mapped in memory instead. A filled dot means active; a hollow dot means shipped with the game but not confirmed. DLSS presets and AMD's driver-side FSR 4 upgrade aren't exposed to other apps, so they're labelled as capabilities, not facts.</p>
       </section>
 
       <!-- ================================================= frame limiter -->
       <section class="page" data-page="limiter">
         <h1>Frame limiter</h1>
         <div class="status-card" id="rtssCard">
-          <div class="sc-head"><span class="pip" id="rtssPip"></span><b>RivaTuner Statistics Server</b></div>
+          <div class="sc-head"><span class="pip" id="rtssPip"></span><b data-os="win">RivaTuner Statistics Server</b><b data-os="linux">MangoHud</b></div>
           <p id="rtssText">Checking…</p>
           <div class="row-btns" id="rtssBtns"></div>
         </div>
@@ -208,17 +219,17 @@
               <div class="field">
                 <div class="label">Cap</div>
                 <div class="cap-input"><input type="number" id="capVal" min="0" max="1000" step="0.01"><span class="muted">fps</span></div>
-                <small class="muted">0 removes the cap. Fractional values like 59.94 are supported.</small>
+                <small class="muted">0 removes the cap.<span data-os="win"> Fractional values like 59.94 are supported.</span></small>
               </div>
               <div class="field">
                 <div class="label">Limiter mode</div>
                 <div class="seg" id="capMode">
-                  <button data-v="async">Async</button><button data-v="front-edge">Front edge sync</button><button data-v="back-edge">Back edge sync</button>
+                  <button data-v="async" data-os="win">Async</button><button data-v="front-edge">Front edge sync</button><button data-v="back-edge">Back edge sync</button>
                 </div>
                 <small class="muted" id="modeHelp"></small>
               </div>
               <div class="row-btns">
-                <button class="btn" id="capApply">Apply to RTSS</button>
+                <button class="btn" id="capApply">Apply cap</button>
                 <button class="btn ghost" id="capRemove">Remove cap</button>
               </div>
               <p class="note" id="capMsg"></p>
@@ -229,7 +240,8 @@
             <label class="toggle-row"><span>Display uses VRR (FreeSync / G-Sync)<small>Recommendations stay a few fps under the refresh rate</small></span><input type="checkbox" data-bind="limiter.vrr"><i class="sw"></i></label>
             <label class="toggle-row"><span>Show cap target on the frame-time graph</span><input type="checkbox" data-bind="limiter.showTargetLine"><i class="sw"></i></label>
           </div>
-          <p class="note">SuperLay sets caps through RTSS's own profile API, the same one MSI Afterburner uses; RTSS does the in-game limiting. RTSS keeps its profiles under Program Files, so the first cap each session asks for administrator permission once (never, if SuperLay runs as admin); a small helper then stays running until SuperLay closes, and it can only change RTSS frame caps. Changes take effect immediately, even mid-game. Turn on <b>Pacing</b> in Metrics to see how steady frames are under the cap.</p>
+          <p class="note" data-os="linux">0 removes the cap. Turn on <b>Pacing</b> in Overlay &amp; tiles to see how steady frames are under it.</p>
+          <p class="note" data-os="win">SuperLay sets caps through RTSS's own profile API, the same one MSI Afterburner uses; RTSS does the in-game limiting. RTSS keeps its profiles under Program Files, so the first cap each session asks for administrator permission once (never, if SuperLay runs as admin); a small helper then stays running until SuperLay closes, and it can only change RTSS frame caps. Changes take effect immediately, even mid-game. Turn on <b>Pacing</b> in Metrics to see how steady frames are under the cap.</p>
         </div>
       </section>
 
@@ -278,7 +290,7 @@
 
         <h2>Music controls</h2>
         <div class="group">
-          <label class="toggle-row"><span>Music hotkeys<small>Control Spotify, browser tabs, Apple Music, Media Player and other apps Windows shows as playing</small></span><input type="checkbox" data-bind="media.enabled"><i class="sw"></i></label>
+          <label class="toggle-row"><span>Music hotkeys<small><span data-os="win">Control Spotify, browser tabs, Apple Music, Media Player and other apps Windows shows as playing</span><span data-os="linux">Control Spotify, browser tabs, VLC and other players on your desktop</span><span data-os="mac">Control Spotify and Apple Music. macOS asks for permission the first time</span></small></span><input type="checkbox" data-bind="media.enabled"><i class="sw"></i></label>
           <div class="hk"><span>Play / pause</span><button class="key" data-hk="mediaPlayPause"></button></div>
           <div class="hk"><span>Next track</span><button class="key" data-hk="mediaNext"></button></div>
           <div class="hk"><span>Previous track</span><button class="key" data-hk="mediaPrev"></button></div>
@@ -301,14 +313,14 @@
         <h1>Components</h1>
         <p class="note">Programs SuperLay works with. They're installed separately, kept up to date from here, and you can remove them like any other app.</p>
         <div class="comps" id="comps"></div>
-        <div class="row-btns"><button class="btn ghost" id="compCheck">Check for updates</button></div>
+        <div class="row-btns"><button class="btn ghost" data-os="win" id="compCheck">Check for updates</button></div>
       </section>
 
       <!-- ================================================= general -->
       <section class="page" data-page="general">
         <h1>General</h1>
         <div class="group">
-          <label class="toggle-row"><span>Launch at Windows sign-in</span><input type="checkbox" data-bind="general.launchAtStartup"><i class="sw"></i></label>
+          <label class="toggle-row"><span>Launch at sign-in</span><input type="checkbox" data-bind="general.launchAtStartup"><i class="sw"></i></label>
           <label class="toggle-row"><span>Start in tray</span><input type="checkbox" data-bind="general.startMinimized"><i class="sw"></i></label>
           <label class="toggle-row"><span>Show only while a game is running</span><input type="checkbox" data-bind="general.showOnlyInGames"><i class="sw"></i></label>
           <label class="toggle-row"><span>Hide when the game loses focus</span><input type="checkbox" data-bind="general.hideWhenUnfocused"><i class="sw"></i></label>
@@ -325,16 +337,16 @@
       <section class="page" data-page="diag">
         <h1>Diagnostics</h1>
         <div class="group">
-          <div class="kv"><span>PresentMon</span><b id="dPm">–</b></div>
+          <div class="kv"><span>Frame capture</span><b id="dPm">–</b></div>
           <div class="kv"><span>Executable</span><code id="dPmPath">–</code></div>
           <div class="row-btns">
-            <button class="btn ghost" data-goto="components">Install or update in Components</button>
-            <button class="btn ghost" id="pmBrowse">Use a different PresentMon…</button>
+            <button class="btn ghost" data-os="win" data-goto="components">Install or update in Components</button>
+            <button class="btn ghost" data-os="win" id="pmBrowse">Use a different PresentMon…</button>
             <button class="btn ghost" id="pmRestart">Restart capture</button>
           </div>
-          <div class="text-field"><label>Extra PresentMon arguments</label><input type="text" data-bind="presentmon.extraArgs" spellcheck="false" placeholder="e.g. --no_track_input"></div>
+          <div class="text-field" data-os="win"><label>Extra PresentMon arguments</label><input type="text" data-bind="presentmon.extraArgs" spellcheck="false" placeholder="e.g. --no_track_input"></div>
         </div>
-        <div class="group">
+        <div class="group" data-os="win">
           <div class="kv"><span>Running as administrator</span><b id="dAdmin">–</b></div>
           <div class="kv"><span>Performance Log Users member</span><b id="dPlu">–</b></div>
           <div class="row-btns"><button class="btn ghost" id="relaunch">Relaunch as administrator</button></div>

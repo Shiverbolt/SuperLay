@@ -18,7 +18,9 @@
     "icon": "node scripts/make-icon.js",
     "shots": "electron . --shots=docs/screenshots",
     "get-presentmon": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/get-presentmon.ps1",
-    "dist": "node scripts/make-icon.js && electron-builder --win --x64 --publish never"
+    "dist": "node scripts/make-icon.js && electron-builder --win --x64 --publish never",
+    "dist:linux": "node scripts/make-icon.js && electron-builder --linux --x64 --publish never",
+    "dist:mac": "node scripts/make-icon.js && electron-builder --mac --arm64 --x64 --publish never"
   },
   "devDependencies": {
     "electron": "45.2.1",
@@ -39,7 +41,8 @@
     "asarUnpack": [
       "src/main/helper.ps1",
       "src/main/rtss-broker.ps1",
-      "src/main/media.ps1"
+      "src/main/media.ps1",
+      "src/main/mac/window.js"
     ],
     "win": {
       "target": [
@@ -71,6 +74,43 @@
     },
     "portable": {
       "artifactName": "SuperLay-${version}-portable.exe"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb",
+        "rpm"
+      ],
+      "icon": "build/icon.png",
+      "category": "Game",
+      "maintainer": "Shiverbolt",
+      "synopsis": "Performance overlay for games",
+      "executableArgs": [
+        "--ozone-platform=x11"
+      ],
+      "artifactName": "SuperLay-${version}-linux-${arch}.${ext}",
+      "syncDesktopName": true
+    },
+    "deb": {
+      "recommends": [
+        "mangohud"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.utilities",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "artifactName": "SuperLay-${version}-mac-${arch}.${ext}",
+      "extendInfo": {
+        "LSUIElement": true,
+        "NSAppleEventsUsageDescription": "SuperLay shows the song that is playing and lets you control it with hotkeys."
+      }
     }
-  }
+  },
+  "desktopName": "superlay.desktop"
 }

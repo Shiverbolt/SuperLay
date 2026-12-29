@@ -1,11 +1,11 @@
 'use strict';
-// Writes build/icon.png (256×256) from the procedural app icon; electron-builder turns it into the .ico.
+// Writes build/icon.png (1024×1024) from the procedural app icon; electron-builder turns it into each system's icon format.
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const { drawIcon } = require('../src/main/icon');
 
-const SIZE = 256;
+const SIZE = 1024;
 const bgra = drawIcon(SIZE);
 
 // PNG wants straight (non-premultiplied) RGBA rows, each prefixed with a filter byte.

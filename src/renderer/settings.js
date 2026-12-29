@@ -5,18 +5,23 @@
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  let { settings: S, presets, version, glass } = await api.getSettings();
+  let { settings: S, presets, version, glass, platform: OSI } = await api.getSettings();
   let diag = null;
   let games = [];
   $('#version').textContent = `v${version}`;
   document.body.classList.toggle('glass', !!glass);
+  document.body.classList.add(`os-${OSI.os}`);
+  // data-os="win linux": only on those systems. data-needs="limiter": only where that feature exists.
+  $$('[data-os]').forEach((el) => { if (!el.dataset.os.split(' ').includes(OSI.os)) el.remove(); });
+  $$('[data-needs]').forEach((el) => { if (!OSI[el.dataset.needs]) el.remove(); });
+  if (OSI.launcher) $('#runnerCmd').textContent = `"${OSI.runner}" %command%`;
 
   const get = (o, p) => p.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
   const patchFor = (p, v) => p.split('.').reduceRight((acc, k) => ({ [k]: acc }), v);
   const set = (p, v) => api.setSettings(patchFor(p, v)).then((s) => { S = s; refreshAll(); });
 
   // ---------------------------------------------------------------- nav
-  const navButtons = $$('#nav > button');
+  const navButtons = $$('#nav > button').filter((b) => b.isConnected);
   const pill = $('#navPill');
   function placePill(animate = true) {
     const b = $('#nav > button.active');
@@ -368,17 +373,21 @@
   $$('#capMode button').forEach((b) => b.addEventListener('click', () => { limiterDirty = true; setMode(b.dataset.v); }));
   $('#capVal').addEventListener('input', () => { limiterDirty = true; });
   $('#limGame').addEventListener('change', (e) => { limiterExe = e.target.value; limiterDirty = false; loadLimiter(); });
+  $('#copyRunner')?.addEventListener('click', async (e) => { if (await api.copyRunner()) { e.target.textContent = 'Copied'; setTimeout(() => { e.target.textContent = 'Copy launch option'; }, 1600); } });
   $('#recUse').addEventListener('click', () => { if (lastRtss?.recommendation?.cap) { $('#capVal').value = lastRtss.recommendation.cap; limiterDirty = true; } });
 
+  const LIM = OSI.os === 'linux' ? 'MangoHud' : 'RTSS';
   async function loadLimiter() {
+    if (!OSI.limiter) return;
     const r = await api.rtssStatus(limiterExe);
     lastRtss = r;
     $('#rtssPip').className = `pip ${r.installed && r.running ? 'ok' : r.installed ? 'warn' : 'bad'}`;
-    $('#rtssText').textContent = !r.installed
+    if (OSI.os === 'linux') $('#rtssText').textContent = r.installed ? 'Caps are applied inside the game by MangoHud, for games started with the SuperLay launch option (see Overview). Changes apply while the game runs.' : 'MangoHud isn\'t installed. SuperLay uses it to cap frame rates inside the game.';
+    else $('#rtssText').textContent = !r.installed
       ? 'RTSS isn\'t installed. It\'s free; SuperLay uses it to cap frame rates inside the game.'
       : `Version ${r.version}${r.running ? ', running.' : ' — installed but not running. Start RTSS for caps to take effect.'}`
         + (r.elevated || r.brokerReady ? ' Caps apply instantly.' : ' The first cap you apply this session asks for administrator permission once; after that they apply instantly.');
-    const btns = r.installed ? '' : '<button class="btn" data-goto="components">Install RTSS in Components</button>';
+    const btns = r.installed ? '' : `<button class="btn" data-goto="components">Install ${LIM} in Components</button>`;
     if ($('#rtssBtns').dataset.h !== btns) { $('#rtssBtns').innerHTML = btns; $('#rtssBtns').dataset.h = btns; }
     $('#limiterBody').style.display = r.installed ? '' : 'none';
     if (!r.installed) return;
@@ -386,7 +395,7 @@
     // game list: current game first, then known games
     const games = [];
     if (diag?.target && r.isCurrentGame !== undefined) {
-      const cur = diag.target.exe ? diag.target.exe.split('\\').pop() : null;
+      const cur = diag.target.exe ? diag.target.exe.split(/[\\/]/).pop() : null;
       if (cur) games.push({ exe: cur, name: `${diag.target.name || cur} (running)` });
     }
     for (const g of r.games) if (!games.some((x) => x.exe.toLowerCase() === g.exe.toLowerCase())) games.push(g);
@@ -430,7 +439,7 @@
     applyCap(Math.round(v * 100) / 100);
   });
   $('#capRemove').addEventListener('click', () => applyCap(0));
-  setInterval(() => { if (!document.hidden && $('.page[data-page="limiter"]').classList.contains('active')) loadLimiter(); }, 2000);
+  setInterval(() => { if (!document.hidden && $('.page[data-page="limiter"]')?.classList.contains('active')) loadLimiter(); }, 2000);
 
   // ---------------------------------------------------------------- OptiScaler
   let opti = null;
@@ -661,7 +670,7 @@
     loadOpti(false);
   });
   api.on('opti:changed', () => loadOpti(false));
-  setInterval(() => { if (!document.hidden && $('.page[data-page="optiscaler"]').classList.contains('active')) loadOpti(false); }, 4000);
+  setInterval(() => { if (OSI.optiscaler && !document.hidden && $('.page[data-page="optiscaler"]').classList.contains('active')) loadOpti(false); }, 4000);
 
   // ---------------------------------------------------------------- music
   function renderMedia(m) {
@@ -682,14 +691,15 @@
   $('#resetAll').addEventListener('click', async () => { if (confirm('Reset every SuperLay setting to its default?')) { S = await api.resetSettings(); refreshAll(); } });
 
   // ---------------------------------------------------------------- diagnostics + live status
-  $('#pmBrowse').addEventListener('click', () => api.browsePresentMon());
+  $('#pmBrowse')?.addEventListener('click', () => api.browsePresentMon());
   $('#pmRestart').addEventListener('click', () => api.restartPresentMon());
-  $('#relaunch').addEventListener('click', () => api.relaunchAdmin());
+  $('#relaunch')?.addEventListener('click', () => api.relaunchAdmin());
   $('#pmBtns').addEventListener('click', (e) => {
     const a = e.target.closest('button')?.dataset.a;
     if (a === 'install') runComponent('presentmon', 'install');
     if (a === 'admin') api.relaunchAdmin();
     if (a === 'restart') api.restartPresentMon();
+    if (a === 'goto') $('#nav [data-page="components"]').click();
   });
 
   // any [data-goto] button jumps to that page
@@ -699,7 +709,7 @@
   });
 
   // ---------------------------------------------------------------- components
-  const COMP_GLYPH = { presentmon: 'PM', rtss: 'RT', optiscaler: 'OS' };
+  const COMP_GLYPH = { mangohud: 'MH', presentmon: 'PM', rtss: 'RT', optiscaler: 'OS' };
   const ACTION_LABEL = { install: 'Install', update: 'Update', start: 'Start RTSS', page: 'Open download page' };
   let comps = [];
   let compChecking = false;
@@ -752,6 +762,7 @@
   }
 
   async function loadComps(checkUpdates = false) {
+    if (OSI.os !== 'win') checkUpdates = false;     // nothing SuperLay updates itself
     if (checkUpdates) { compChecking = true; $('#compCheck').disabled = true; $('#compCheck').textContent = 'Checking…'; }
     try { comps = await api.componentsStatus({ checkUpdates }); renderComps(); } finally {
       if (checkUpdates) { compChecking = false; $('#compCheck').disabled = false; $('#compCheck').textContent = 'Check for updates'; }
@@ -771,15 +782,19 @@
     const b = e.target.closest('button[data-comp]');
     if (b) runComponent(b.dataset.comp, b.dataset.act);
   });
-  $('#compCheck').addEventListener('click', () => loadComps(true));
+  $('#compCheck')?.addEventListener('click', () => loadComps(true));
   api.on('components:changed', () => loadComps(false));
-  setInterval(() => { if (!document.hidden && !compChecking && $('.page[data-page="components"]').classList.contains('active')) loadComps(false); }, 3000);
+  setInterval(() => { if (!document.hidden && !compChecking && $('.page[data-page="components"]')?.classList.contains('active')) loadComps(false); }, 3000);
 
   const fmt = {
     n: (v, d = 0) => (Number.isFinite(v) ? v.toFixed(d) : '–'),
     gb: (b) => (b ? `${(b / 1073741824).toFixed(1)} GB` : '–'),
   };
   const SRC = { 'frame-type': 'measured (frame type)', pcl: 'Reflex/PCL timing', cadence: 'estimated (GPU cadence)', manual: 'manual multiplier', lossless: 'Lossless Scaling', none: '—' };
+  const CAPTURE_TEXT = {
+    linux: { running: ['ok', 'Ready. Start games with the launch option below and their frames show up here.'], missing: ['bad', 'MangoHud isn\'t installed. SuperLay reads every frame time from it.'] },
+    mac: { running: ['ok', 'Ready. Start games with the launch option below and their frames show up here.'], denied: ['bad', 'macOS lets only administrator accounts read the frame log.'] },
+  }[OSI.os];
   const PM_TEXT = {
     running: ['ok', 'Capturing displayed frames with PresentMon.'],
     starting: ['warn', 'Starting PresentMon…'],
@@ -787,6 +802,7 @@
     denied: ['bad', 'PresentMon needs administrator rights, or membership in Performance Log Users (sign out and back in after joining).'],
     error: ['bad', ''],
     stopped: ['warn', 'Capture stopped.'],
+    ...CAPTURE_TEXT,
   };
 
   let lastTargetKey = null;
@@ -796,8 +812,9 @@
     const [cls, txt] = PM_TEXT[pmS.state] || ['warn', ''];
     $('#pmPip').className = `pip ${cls}`;
     $('#pmText').textContent = (pmS.state === 'error' ? pmS.message : txt) + (pmS.state === 'running' && !pmS.frameTypeTracking ? ' Older build: per-frame type tracking unavailable, update for exact AFMF/XeSS FG detection.' : '');
-    const btns = pmS.state === 'missing' ? [['install', 'Install PresentMon', '']]
-      : pmS.state === 'denied' ? [['admin', 'Relaunch as admin', '']]
+    const btns = pmS.state === 'missing' && OSI.os === 'linux' ? [['goto', 'How to install MangoHud', '']]
+      : pmS.state === 'missing' ? [['install', 'Install PresentMon', '']]
+      : pmS.state === 'denied' && OSI.os === 'win' ? [['admin', 'Relaunch as admin', '']]
         : pmS.state === 'error' ? [['restart', 'Retry', 'ghost']] : [];
     const html = btns.map(([a, l, c]) => `<button class="btn ${c}" data-a="${a}">${l}</button>`).join('');
     if ($('#pmBtns').dataset.h !== html) { $('#pmBtns').innerHTML = html; $('#pmBtns').dataset.h = html; }
@@ -817,8 +834,10 @@
 
     $('#dPm').textContent = `${pmS.state || '–'}${pmS.message ? ` — ${pmS.message}` : ''}`;
     $('#dPmPath').textContent = pmS.exe || S.presentmon.path || 'not found';
-    $('#dAdmin').textContent = diag.admin ? 'Yes' : 'No';
-    $('#dPlu').textContent = diag.perfLogUser ? 'Yes' : 'No';
+    if (OSI.os === 'win') {
+      $('#dAdmin').textContent = diag.admin ? 'Yes' : 'No';
+      $('#dPlu').textContent = diag.perfLogUser ? 'Yes' : 'No';
+    }
     const st = t?.stats;
     const live = [
       ['Target', t ? `${t.app || ''} (${t.pid})` : '—'],
@@ -839,9 +858,10 @@
     if (diag.hotkeyFailures?.length) $('#hkWarn').textContent = `Couldn't register: ${diag.hotkeyFailures.join(', ')}.`;
   }
 
+  const NO_GAME = OSI.os === 'win' ? 'No game detected. Start a game in borderless or windowed mode and it shows up here.' : 'No game detected. Start a game with the launch option above and it shows up here.';
   function renderGameNow(t) {
     const box = $('#gameNow');
-    if (!t) { box.innerHTML = '<p class="muted">No game detected. Start a game in borderless or windowed mode and it shows up here.</p>'; return; }
+    if (!t) { box.innerHTML = `<p class="muted">${NO_GAME}</p>`; return; }
     const g = currentGame();
     const d = t.detection || {};
     const st = t.stats;
