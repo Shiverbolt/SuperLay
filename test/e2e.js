@@ -69,8 +69,14 @@ async function page(name) {
     .catch(async (e) => { const d = await diag(); console.error('program output:\n' + said, '\nstate:', JSON.stringify({ ...d, settings: undefined }).slice(0, 2500)); throw e; });
   console.log('target', first.target.app, first.target.exe, 'gpu', JSON.stringify(first.gpu), 'cpu', first.cpu, 'window', JSON.stringify(first.foreground));
   assert.ok(first.target.exe, 'the game\'s file is known');
+  // On a slow machine the settings window can still open now and take the focus, which rightly hides the overlay.
+  const inGame = async () => {
+    const d = await diag();
+    if (!d.target) { console.log('in front instead of the game:', JSON.stringify(d.foreground)); await focusGame(first.target.pid || d.processes[0]?.pid); }
+    return d.target?.stats?.displayedFps > 0 && d;
+  };
   await sleep(3000);
-  const s = (await diag()).target.stats;
+  const s = (await until('the game in front', inGame)).target.stats;
   console.log(`uncapped: ${s.displayedFps.toFixed(1)} fps, 1% low ${s.low1Fps.toFixed(1)}, pacing ${s.pacingMs.toFixed(2)} ms`);
   assert.strictEqual(await overlay.eval(`document.body.classList.contains('shown')`), true, 'overlay shown');
   const shown = +(await overlay.eval(`document.getElementById('fps').textContent`));
@@ -82,7 +88,7 @@ async function page(name) {
     for (const cap of [60, 30]) {
       const r = await ui.eval(`superlay.rtssApply({ exe: ${JSON.stringify(exe)}, limit: ${cap}, mode: 'back-edge' })`);
       assert.ok(r.ok, r.message);
-      const got = await until(`cap ${cap}`, async () => { const f = (await diag()).target?.stats?.displayedFps; return f && Math.abs(f - cap) < cap * 0.05 && f; }, 12000);
+      const got = await until(`cap ${cap}`, async () => { const f = (await inGame()).target?.stats?.displayedFps; return f && Math.abs(f - cap) < cap * 0.05 && f; }, 12000);
       console.log(`cap ${cap}: ${got.toFixed(1)} fps`);
     }
     await sleep(1000);
