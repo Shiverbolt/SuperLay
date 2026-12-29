@@ -8,7 +8,7 @@ A glassy, minimal performance overlay for games on Windows and Linux, with an ex
 ## What's new in 2.2
 
 - **Linux.** FPS, frame times, pacing, a live frame limiter, sensors, upscaler detection for Proton games and music controls, on X11 and Wayland desktops. AppImage, deb and rpm.
-- **macOS, experimental.** The overlay, frame times for Metal games and Spotify / Apple Music controls. Not yet tried with real games.
+- **macOS, experimental.** An early version for testers. Not yet tried with real games, and SuperLay may stop responding once it finds one.
 - **Windows** works as before.
 
 ## What's new in 2.1
@@ -79,7 +79,7 @@ Settings from 1.x carry over: Bar becomes a connected row, Card a connected colu
 | Music controls | any player | any MPRIS player | Spotify, Apple Music |
 | OptiScaler setup | yes | no | no |
 
-The macOS version has not been tried with real games yet. It follows Apple's documentation for the Metal HUD log, which couldn't be checked on a physical Mac; reports are welcome.
+The macOS version has not been tried with real games yet. It follows Apple's documentation for the Metal HUD log, which couldn't be checked on a physical Mac. In an automated test on macOS 26, SuperLay found the test program and then stopped responding. Reports are welcome.
 
 ## Install
 
