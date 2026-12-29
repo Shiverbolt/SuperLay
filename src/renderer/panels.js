@@ -25,7 +25,7 @@
     { id: 'ram', label: 'RAM', group: 'Hardware', desc: 'Memory in use' },
     { id: 'upscaler', label: 'Upscaler', group: 'Game tech', desc: 'DLSS / FSR / XeSS and version' },
     { id: 'fgname', label: 'Frame-gen name', group: 'Game tech', desc: 'Which frame generation is running' },
-    { id: 'cap', label: 'Frame cap', group: 'Game tech', desc: 'RTSS cap and limiter mode' },
+    { id: 'cap', label: 'Frame cap', group: 'Game tech', desc: 'The cap and limiter mode' },
     { id: 'clock', label: 'Clock', group: 'Extras', desc: 'Time and date' },
     { id: 'music', label: 'Music', group: 'Extras', desc: 'What is playing; reacts to the music hotkeys' },
     { id: 'game', label: 'Game', group: 'Extras', desc: 'Cover, name and how long you have played' },

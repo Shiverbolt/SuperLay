@@ -81,7 +81,7 @@
         "deb",
         "rpm"
       ],
-      "icon": "build/icon.png",
+      "icon": "build/icons",
       "category": "Game",
       "maintainer": "Shiverbolt",
       "synopsis": "Performance overlay for games",

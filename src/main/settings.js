@@ -1,4 +1,6 @@
 'use strict';
+// Linux desktops use Ctrl+Alt+arrows to switch workspaces.
+const LINUX = process.platform === 'linux';
 const fs = require('fs');
 const path = require('path');
 const Panels = require('../renderer/panels');
@@ -83,8 +85,8 @@ const DEFAULTS = {
     arrangeTiles: 'Alt+Shift+E',
     openSettings: 'Alt+Shift+S',
     mediaPlayPause: 'Ctrl+Alt+Space',
-    mediaNext: 'Ctrl+Alt+Right',
-    mediaPrev: 'Ctrl+Alt+Left',
+    mediaNext: LINUX ? 'Ctrl+Alt+.' : 'Ctrl+Alt+Right',
+    mediaPrev: LINUX ? 'Ctrl+Alt+,' : 'Ctrl+Alt+Left',
   },
   media: {
     enabled: true,           // music hotkeys

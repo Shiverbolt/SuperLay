@@ -1,6 +1,6 @@
 # SuperLay
 
-A glassy, minimal performance overlay for Windows games. Keep it as one connected bar, split every function (FPS, frame-time graph, GPU, CPU, clock, music and more) into its own tile, or mix the two, and place each anywhere on the screen. It themes itself from each game's cover art, reads frame generation from the frames themselves, and configures OptiScaler for you.
+A glassy, minimal performance overlay for games on Windows and Linux, with an experimental macOS version. Keep it as one connected bar, split every function (FPS, frame-time graph, GPU, CPU, clock, music and more) into its own tile, or mix the two, and place each anywhere on the screen. It themes itself from each game's cover art, reads frame generation from the frames themselves, and, on Windows, configures OptiScaler for you.
 
 ![SuperLay 2.0 over Wuthering Waves with FSR 3 frame generation](docs/screenshots/ingame-wuwa.jpg)
 <sub>Live over Wuthering Waves at ~270 fps with FSR 3 frame generation: one connected bar, with the FPS part dragged to the end.</sub>
@@ -59,9 +59,39 @@ Arrow keys nudge, **Enter** or **Done** saves, **Esc** cancels. Panels you haven
 
 Settings from 1.x carry over: Bar becomes a connected row, Card a connected column, Pill just FPS and the cap.
 
+## Platforms
+
+| | Windows | Linux | macOS (experimental) |
+|---|---|---|---|
+| FPS, frame times, 1% low, pacing | PresentMon | MangoHud | Apple's Metal HUD log |
+| Which games | any | started with the launch option | Metal games started with the launch option |
+| Frame generation | measured or estimated | multiplier you set | multiplier you set |
+| Upscaler detection | yes | yes (Proton and Wine games) | no |
+| Frame limiter | RTSS | MangoHud | no |
+| GPU load and VRAM | yes | AMD, NVIDIA; partly Intel | load and memory in use |
+| GPU temperature | yes | AMD, NVIDIA | no (Apple silicon) |
+| Music controls | any player | any MPRIS player | Spotify, Apple Music |
+| OptiScaler setup | yes | no | no |
+
+The macOS version has not been tried with real games yet; reports are welcome.
+
 ## Install
 
+### Windows
+
 Download `SuperLay-Setup-x.y.z.exe` (or the portable `.exe`) from [Releases](https://github.com/Shiverbolt/SuperLay/releases/latest). The build isn't code-signed yet, so Windows SmartScreen may warn: choose **More info → Run anyway**.
+
+### Linux
+
+1. Install MangoHud from your distribution: `sudo apt install mangohud`, `sudo pacman -S mangohud` or `sudo dnf install mangohud`.
+2. Install the `.deb` or `.rpm`, or make the `.AppImage` executable and run it. If the AppImage doesn't start on Ubuntu 24.04 or later, use the `.deb`: Ubuntu blocks the browser sandbox of apps that aren't installed.
+3. In SuperLay's **Overview**, choose **Copy launch option**. In Steam, paste it under the game's **Properties → Launch options**. In Heroic or Lutris, add the file as a wrapper command.
+
+Works on X11 desktops and, through XWayland, on Wayland ones (tested on KWin and Mutter). Steam from Flatpak or Snap can't start SuperLay's launcher from inside its sandbox; use your distribution's Steam package. Gamescope sessions such as the Steam Deck's game mode aren't supported.
+
+### macOS
+
+Open the `.dmg` for your Mac (`arm64` for Apple silicon, `x64` for Intel) and drag SuperLay to Applications. It isn't notarized, so the first start is blocked: allow it under **System Settings → Privacy & Security → Open Anyway**. Then use the launch option from **Overview** as on Linux. Reading the frame log needs an administrator account.
 
 ## Build from source
 
@@ -69,14 +99,17 @@ Download `SuperLay-Setup-x.y.z.exe` (or the portable `.exe`) from [Releases](htt
 npm install
 npm start          # run
 npm test           # frame-statistics tests
-npm run dist       # installer + portable exe in dist/
+npm run dist       # Windows: installer + portable exe in dist/
+npm run dist:linux # AppImage, deb, rpm
+npm run dist:mac   # dmg, zip (on a Mac)
+node test/e2e.js vkcube   # Linux: the whole app against a real 3D program
 ```
 
 SuperLay runs from the tray. Open settings by clicking the tray icon or pressing **Alt+Shift+S**.
 
 ### Components
 
-**Settings → Components** installs and updates the programs SuperLay works with:
+On Windows, **Settings → Components** installs and updates the programs SuperLay works with:
 
 | Component | Needed for | Installed from |
 |---|---|---|
@@ -91,7 +124,7 @@ Frame capture works without admin if your account is in *Performance Log Users*;
 | Alt+Shift+E | Arrange the overlay on screen |
 | Alt+Shift+S | Settings |
 | Ctrl+Alt+Space | Music: play / pause |
-| Ctrl+Alt+→ / ← | Music: next / previous track |
+| Ctrl+Alt+→ / ← (Linux: Ctrl+Alt+. / ,) | Music: next / previous track |
 
 ## How frame generation is reported
 
@@ -121,7 +154,9 @@ The music hotkeys control whatever Windows shows as playing (Spotify, browser ta
 
 Changes apply the next time the game starts. Single-player games only: SuperLay blocks games where it finds anti-cheat.
 
-## Frame limiter (via RTSS)
+## Frame limiter
+
+On Linux, MangoHud applies the cap inside the game, with front edge and back edge modes; changes apply live, and the numbers pause for about a second. The rest of this section is about Windows and RTSS.
 
 SuperLay doesn't inject anything into games. It sets per-game caps in [RivaTuner Statistics Server](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/), using RTSS's own profile API (the one MSI Afterburner uses), and RTSS does the in-game limiting. RTSS is free; install it separately.
 
@@ -141,18 +176,20 @@ SuperLay reads the game's loaded modules: DLSS (with transformer/CNN generation 
 
 ## Themes
 
-On a game's first launch, SuperLay looks up its cover art. It uses the Steam `appmanifest` if the game is in a Steam library, otherwise a Steam store search, and falls back to the exe icon. It then extracts a palette with k-means in OKLab. Themes are cached in `%APPDATA%\SuperLay\games.json` and can be overridden per game.
+On a game's first launch, SuperLay looks up its cover art. It uses the Steam `appmanifest` if the game is in a Steam library, otherwise a Steam store search, and falls back to the exe icon. It then extracts a palette with k-means in OKLab. Themes are cached in `games.json` in SuperLay's data folder (**General → Open data folder**) and can be overridden per game.
 
 ## Limits
 
-- Exclusive-fullscreen DX9/DX11 games draw over every desktop window, including this overlay. Use borderless. DX12/Vulkan "fullscreen" is fine.
-- GPU temperature and clocks come from the same D3DKMT counters Task Manager uses. AMD doesn't report power there.
+- On Windows, exclusive-fullscreen DX9/DX11 games draw over every desktop window, including this overlay. Use borderless. DX12/Vulkan "fullscreen" is fine.
+- On Windows, GPU temperature and clocks come from the same D3DKMT counters Task Manager uses. AMD doesn't report power there.
 - OBS **Game Capture** records only the game, not windows on top of it. To record the overlay, add a **Window Capture** of `[SuperLay.exe]: SuperLay Overlay` (capture method *Windows 10 (1903 and up)*) above the Game Capture, or use Display Capture.
 
 ## Layout
 
 - `src/main/presentmon.js`: CSV parsing, displayed vs rendered FPS, 1% lows, FG cadence analysis
 - `src/main/helper.ps1`: sensors, foreground window, module and mapped-DLL probes (in-box PowerShell + C#)
+- `src/main/platform.js`: picks the capture, sensors, limiter and music backend for the system
+- `src/main/linux/`, `src/main/mac/`: those backends for Linux and macOS
 - `src/main/detect.js`: upscaler / FG library detection
 - `src/main/theme.js`: game identification, cover art lookup, palette extraction
 - `src/renderer/panels.js`: the panel model (connect, separate, split, join), shared by the overlay, settings and main
